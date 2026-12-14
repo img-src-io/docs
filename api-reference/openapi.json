@@ -17,14 +17,6 @@
     {
       "url": "https://api.img-src.io",
       "description": "Production"
-    },
-    {
-      "url": "https://api-ts.img-src.io",
-      "description": "TypeScript API (Development)"
-    },
-    {
-      "url": "http://localhost:8787",
-      "description": "Local Development"
     }
   ],
   "components": {
@@ -89,6 +81,7 @@
             "example": [
               "webp",
               "avif",
+              "jxl",
               "jpeg"
             ]
           },
@@ -141,7 +134,7 @@
           "total_uploads": {
             "type": "integer",
             "minimum": 0,
-            "description": "Total number of uploads",
+            "description": "Number of images currently stored (live count, decreases on delete)",
             "example": 150
           },
           "storage_used_bytes": {
@@ -249,6 +242,7 @@
             "example": [
               "webp",
               "avif",
+              "jxl",
               "jpeg"
             ]
           },
@@ -291,6 +285,190 @@
             "example": "ko"
           }
         }
+      },
+      "ApiKeyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "API key UUID",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "name": {
+            "type": "string",
+            "description": "Key name",
+            "example": "Production API Key"
+          },
+          "key_prefix": {
+            "type": "string",
+            "description": "Key prefix (first 14 chars)",
+            "example": "imgsrc_a1B2c3"
+          },
+          "scopes": {
+            "type": "string",
+            "description": "Granted scopes",
+            "example": "read,write"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Creation timestamp (Unix epoch)",
+            "example": 1704067200
+          },
+          "last_used_at": {
+            "type": "integer",
+            "description": "Last used timestamp (Unix epoch)",
+            "example": 1704153600
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Expiration timestamp (Unix epoch)",
+            "example": 1735689600
+          },
+          "total_requests": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total requests made with this key",
+            "example": 1234
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key_prefix",
+          "scopes",
+          "created_at",
+          "total_requests"
+        ]
+      },
+      "ApiKeyListResponse": {
+        "type": "object",
+        "properties": {
+          "api_keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyResponse"
+            },
+            "description": "List of API keys"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total number of API keys",
+            "example": 3
+          }
+        },
+        "required": [
+          "api_keys",
+          "total"
+        ]
+      },
+      "CreateApiKeyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "API key UUID",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "key": {
+            "type": "string",
+            "description": "Full API key (shown ONLY ONCE)",
+            "example": "imgsrc_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0u1V2w3X4"
+          },
+          "key_prefix": {
+            "type": "string",
+            "description": "Key prefix",
+            "example": "imgsrc_a1B2c3"
+          },
+          "name": {
+            "type": "string",
+            "description": "Key name",
+            "example": "Production API Key"
+          },
+          "scopes": {
+            "type": "string",
+            "description": "Granted scopes",
+            "example": "read,write"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Creation timestamp",
+            "example": 1704067200
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Expiration timestamp",
+            "example": 1735689600
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "key_prefix",
+          "name",
+          "scopes",
+          "created_at"
+        ]
+      },
+      "CreateApiKeyRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Key name",
+            "example": "Production API Key"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "write"
+              ]
+            },
+            "default": [
+              "read",
+              "write"
+            ],
+            "description": "Granted scopes",
+            "example": [
+              "read",
+              "write"
+            ]
+          },
+          "expires_in_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "Expiration in days (optional, max 365)",
+            "example": 90
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "DeleteApiKeyResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Operation success flag",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable message",
+            "example": "API key deleted"
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ]
       },
       "Preset": {
         "type": "object",
@@ -536,8 +714,8 @@
           "bandwidth_bytes": {
             "type": "integer",
             "minimum": 0,
-            "description": "Bandwidth used this period in bytes",
-            "example": 1073741824
+            "description": "Bandwidth used this period in bytes. NOT YET TRACKED: nothing writes usage_limits.bandwidth_this_period, so this is always 0. Do not present it as measured consumption.",
+            "example": 0
           },
           "api_requests": {
             "type": "integer",
@@ -607,8 +785,9 @@
             "type": "string",
             "enum": [
               "active",
-              "cancelling",
-              "expired"
+              "cancelled",
+              "expired",
+              "none"
             ],
             "description": "Current plan status",
             "example": "active"
@@ -616,7 +795,7 @@
           "subscription_ends_at": {
             "type": "integer",
             "nullable": true,
-            "description": "Unix timestamp when subscription ends (for cancelling plans)",
+            "description": "Unix timestamp when subscription ends (for cancelled plans)",
             "example": null
           },
           "plan_limits": {
@@ -625,7 +804,7 @@
           "total_images": {
             "type": "integer",
             "minimum": 0,
-            "description": "Total images (lifetime)",
+            "description": "Number of images currently stored (live count, decreases on delete)",
             "example": 150
           },
           "storage_used_bytes": {
@@ -710,12 +889,26 @@
             "format": "uri",
             "description": "JPEG format URL",
             "example": "https://img-src.io/i/john/photo.jpg"
+          },
+          "png": {
+            "type": "string",
+            "format": "uri",
+            "description": "PNG format URL",
+            "example": "https://img-src.io/i/john/photo.png"
+          },
+          "jxl": {
+            "type": "string",
+            "format": "uri",
+            "description": "JPEG XL format URL",
+            "example": "https://img-src.io/i/john/photo.jxl"
           }
         },
         "required": [
           "webp",
           "avif",
-          "jpeg"
+          "jpeg",
+          "png",
+          "jxl"
         ]
       },
       "HateoasLinks": {
@@ -1179,6 +1372,12 @@
             "format": "uri",
             "description": "PNG format URL",
             "example": "https://img-src.io/i/john/photo.png"
+          },
+          "jxl": {
+            "type": "string",
+            "format": "uri",
+            "description": "JPEG XL format URL",
+            "example": "https://img-src.io/i/john/photo.jxl"
           }
         },
         "required": [
@@ -1186,7 +1385,8 @@
           "webp",
           "avif",
           "jpeg",
-          "png"
+          "png",
+          "jxl"
         ]
       },
       "MetadataResponse": {
@@ -1616,88 +1816,6 @@
           "success",
           "message",
           "plan_status"
-        ]
-      },
-      "WebhookResponse": {
-        "type": "object",
-        "properties": {
-          "received": {
-            "type": "boolean",
-            "description": "Whether the webhook was received successfully",
-            "example": true
-          },
-          "message": {
-            "type": "string",
-            "description": "Optional message",
-            "example": "Webhook processed"
-          },
-          "duplicate": {
-            "type": "boolean",
-            "description": "Whether this was a duplicate webhook (idempotency)",
-            "example": false
-          }
-        },
-        "required": [
-          "received"
-        ]
-      },
-      "AdminPlanUpdateResponse": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "description": "Operation success flag",
-            "example": true
-          },
-          "message": {
-            "type": "string",
-            "description": "Human-readable message",
-            "example": "User plan updated to pro"
-          },
-          "user_id": {
-            "type": "string",
-            "description": "Updated user ID",
-            "example": "user_abc123"
-          },
-          "plan": {
-            "type": "string",
-            "description": "New plan",
-            "example": "pro"
-          }
-        },
-        "required": [
-          "success",
-          "message",
-          "user_id",
-          "plan"
-        ]
-      },
-      "AdminPlanUpdateRequest": {
-        "type": "object",
-        "properties": {
-          "user_id": {
-            "type": "string",
-            "description": "User ID to update",
-            "example": "user_abc123"
-          },
-          "plan": {
-            "type": "string",
-            "enum": [
-              "free",
-              "pro"
-            ],
-            "description": "New plan",
-            "example": "pro"
-          },
-          "subscription_id": {
-            "type": "string",
-            "description": "Subscription ID from payment provider",
-            "example": "sub_123456"
-          }
-        },
-        "required": [
-          "user_id",
-          "plan"
         ]
       },
       "RegistrationOptionsResponse": {
@@ -2138,57 +2256,8 @@
         "required": [
           "name"
         ]
-      },
-      "TransformResponse": {
-        "type": "object",
-        "properties": {
-          "allowed": {
-            "type": "boolean",
-            "description": "Whether the transform is allowed",
-            "example": true
-          },
-          "message": {
-            "type": "string",
-            "description": "Status message",
-            "example": "Transform recorded"
-          },
-          "current": {
-            "type": "integer",
-            "description": "Current transform count for this period",
-            "example": 150
-          },
-          "limit": {
-            "type": "integer",
-            "description": "Transform limit for this period",
-            "example": 1000
-          },
-          "remaining_credit": {
-            "type": "integer",
-            "description": "Remaining credit transforms after this request",
-            "example": 500
-          }
-        },
-        "required": [
-          "allowed",
-          "message"
-        ]
-      },
-      "RecordTransformRequest": {
-        "type": "object",
-        "properties": {
-          "username": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Username of the image owner",
-            "example": "john"
-          }
-        },
-        "required": [
-          "username"
-        ]
       }
-    },
-    "parameters": {}
+    }
   },
   "paths": {
     "/health": {
@@ -2310,6 +2379,183 @@
           },
           "404": {
             "description": "User not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/api-keys": {
+      "get": {
+        "tags": [
+          "API Keys"
+        ],
+        "summary": "List API keys",
+        "description": "Returns all API keys for the authenticated user",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of API keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "API Keys"
+        ],
+        "summary": "Create API key",
+        "description": "Creates a new API key for the authenticated user. The full key is only returned once.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiKeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "API key created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateApiKeyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/api-keys/{id}": {
+      "delete": {
+        "tags": [
+          "API Keys"
+        ],
+        "summary": "Delete API key",
+        "description": "Deletes an API key",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "API key ID",
+              "example": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "API key deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteApiKeyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "API key not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -2470,7 +2716,7 @@
         }
       }
     },
-    "/api/v1/settings/presets/:id": {
+    "/api/v1/settings/presets/{id}": {
       "get": {
         "tags": [
           "Presets"
@@ -2653,7 +2899,7 @@
         }
       }
     },
-    "/api/v1/settings/presets/:name": {
+    "/api/v1/settings/presets/{name}": {
       "delete": {
         "tags": [
           "Presets"
@@ -3068,7 +3314,7 @@
         }
       }
     },
-    "/api/v1/images/:id": {
+    "/api/v1/images/{id}": {
       "get": {
         "tags": [
           "Images"
@@ -3202,7 +3448,7 @@
         }
       }
     },
-    "/api/v1/images/:id/signed-url": {
+    "/api/v1/images/{id}/signed-url": {
       "post": {
         "tags": [
           "Images"
@@ -3299,13 +3545,13 @@
         }
       }
     },
-    "/api/v1/images/path/:username/{filepath}": {
+    "/api/v1/images/path/{username}/{filepath}": {
       "delete": {
         "tags": [
           "Images"
         ],
         "summary": "Delete image path",
-        "description": "Delete a specific path from an image. If this is the last path, the image is deleted.",
+        "description": "Delete a specific path from an image. If this is the last path, the image is deleted. The filepath can contain slashes for nested paths (e.g., folder/subfolder/image.webp).",
         "security": [
           {
             "BearerAuth": []
@@ -3326,7 +3572,8 @@
             },
             "required": true,
             "name": "filepath",
-            "in": "path"
+            "in": "path",
+            "description": "The filepath to delete. Can include slashes for nested paths (e.g., folder/image.webp)"
           }
         ],
         "responses": {
@@ -3336,6 +3583,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PathDeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (missing filepath)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -3383,7 +3640,7 @@
         }
       }
     },
-    "/api/v1/images/:id/visibility": {
+    "/api/v1/images/{id}/visibility": {
       "patch": {
         "tags": [
           "Images"
@@ -3607,166 +3864,6 @@
           },
           "401": {
             "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/webhooks/stripe": {
-      "post": {
-        "tags": [
-          "Webhooks"
-        ],
-        "summary": "Handle Stripe webhook",
-        "description": "Receives and processes Stripe payment events",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "nullable": true
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Webhook received",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebhookResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid webhook",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/webhooks/lemonsqueezy": {
-      "post": {
-        "tags": [
-          "Webhooks"
-        ],
-        "summary": "Handle LemonSqueezy webhook",
-        "description": "Receives and processes LemonSqueezy payment events",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "nullable": true
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Webhook received",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebhookResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid webhook",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/plan": {
-      "post": {
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Update user plan (admin)",
-        "description": "Admin endpoint to manually update a user's plan",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminPlanUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Plan updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminPlanUpdateResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "User not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -4072,7 +4169,7 @@
         }
       }
     },
-    "/api/v1/passkeys/:id": {
+    "/api/v1/passkeys/{id}": {
       "delete": {
         "tags": [
           "Passkeys"
@@ -4211,153 +4308,93 @@
         }
       }
     },
-    "/api/internal/record-transform": {
-      "post": {
+    "/api/v1/account": {
+      "delete": {
         "tags": [
-          "Internal"
+          "Account"
         ],
-        "summary": "Record transform request",
-        "description": "Called by Transcoder via Service Binding after successful transformation. No auth required (network-isolated).",
+        "summary": "Delete account",
+        "description": "Permanently delete the authenticated user's account, all images, and associated data. Requires an exit survey reason. This action is irreversible.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecordTransformRequest"
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "too_expensive",
+                      "not_useful",
+                      "switched_service",
+                      "missing_features",
+                      "technical_issues",
+                      "privacy_concerns",
+                      "other"
+                    ],
+                    "description": "Reason for account deletion",
+                    "example": "not_useful"
+                  },
+                  "detail": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Optional free-text feedback",
+                    "example": "I no longer need the service"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Transform allowed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransformResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Transform limit exceeded",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransformResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/internal/check-transform/:username": {
-      "get": {
-        "tags": [
-          "Internal"
-        ],
-        "summary": "Check if transform is allowed",
-        "description": "Pre-flight check if user can perform a transform (without recording). Called by Transcoder via Service Binding.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Username to check",
-              "example": "john"
-            },
-            "required": true,
-            "name": "username",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Transform allowed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransformResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Transform limit exceeded",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransformResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/internal/resolve-path/:username/{filepath}": {
-      "get": {
-        "tags": [
-          "Internal"
-        ],
-        "summary": "Resolve image path to ID",
-        "description": "Look up imageId from D1 by username and filepath. Called by Transcoder via Service Binding when KV path mapping doesn't exist.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true,
-            "name": "username",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true,
-            "name": "filepath",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Image ID found",
+            "description": "Account deleted successfully",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "found": {
-                      "type": "boolean"
+                    "success": {
+                      "type": "boolean",
+                      "example": true
                     },
-                    "image_id": {
-                      "type": "string"
+                    "message": {
+                      "type": "string",
+                      "example": "Account deleted successfully"
                     }
                   },
                   "required": [
-                    "found"
+                    "success",
+                    "message"
                   ]
                 }
               }
             }
           },
-          "404": {
-            "description": "Image not found",
+          "401": {
+            "description": "Authentication required",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "found": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "found"
-                  ]
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
