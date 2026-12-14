@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Mintlify documentation site for [img-src](https://img-src.io), deployed at [docs.img-src.io](https://docs.img-src.io). This is a subdirectory of the main img-src monorepo — see the parent `CLAUDE.md` for full project context.
+Mintlify documentation site for [img-src](https://img-src.io), deployed at [docs.img-src.io](https://docs.img-src.io). This is a standalone repository; the main img-src repository clones it as `docs/` next to `api/`. See that repository's `CLAUDE.md` for full project context.
 
 ## Commands
 
@@ -23,7 +23,7 @@ Deployment is automatic via Mintlify on push — no manual deploy step.
 ### Configuration
 
 - **`docs.json`** — Mintlify configuration: navigation structure, theme colors, OpenAPI spec path, API base URL, auth method (bearer), navbar, footer
-- **`api-reference/openapi.json`** — OpenAPI 3.1.0 spec (source of truth for API reference pages). This file is shared with the parent project's `api/openapi.json`
+- **`api-reference/openapi.json`** — OpenAPI 3.1.0 spec that the API reference pages render. Do not edit it by hand. It is generated from the main repository's `api/openapi.json` by `cd api && pnpm export:openapi:public`, which drops internal, admin and webhook routes (this repository is public), rewrites `:id` path segments to `{id}` and keeps only the production server. Every page's `api: METHOD /path` frontmatter must match a path in it exactly.
 
 ### Content Structure
 
