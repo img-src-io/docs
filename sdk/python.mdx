@@ -8,7 +8,7 @@ description: "Official Python SDK for img-src"
 The official Python SDK for img-src provides a simple, Pythonic interface to the API.
 
 <Info>
-  **Package:** `img-src` | **Runtime:** Python 3.9.2+ | [PyPI](https://pypi.org/project/img-src/) | [GitHub](https://github.com/img-src-io/sdk-python)
+  **Package:** `img-src` | **Runtime:** Python 3.10+ | [PyPI](https://pypi.org/project/img-src/) | [GitHub](https://github.com/img-src-io/sdk-python)
 </Info>
 
 ## Installation
@@ -32,11 +32,13 @@ with open("photo.jpg", "rb") as f:
             file_name="photo.jpg",
             content=f.read(),
         ),
-        target_path="photos/vacation.jpg",
+        target_path="photos",  # folder; the image is stored as photos/photo.jpg
     ))
 
 print(res.upload_response.url)
-# https://img-src.io/i/username/photos/vacation.jpg
+# "/username/photos/photo.jpg" (path only, no host)
+print(res.upload_response.available_formats.webp)
+# "https://img-src.io/i/username/photos/photo.webp"
 ```
 
 ## Configuration
@@ -60,6 +62,7 @@ client = Imgsrc(
             max_elapsed_time=300000,
             exponent=1.5,
         ),
+        retry_connection_errors=True,
     ),
 )
 ```
@@ -87,7 +90,7 @@ with open("photo.jpg", "rb") as f:
             file_name="photo.jpg",
             content=f.read(),
         ),
-        target_path="photos/vacation.jpg",
+        target_path="photos",
     ))
 
 # From bytes
@@ -97,13 +100,13 @@ res = client.images.upload_image(request=models.UploadImageRequestBody(
         file_name="photo.jpg",
         content=image_bytes,
     ),
-    target_path="photos/vacation.jpg",
+    target_path="photos",
 ))
 
 # With visibility (Pro)
 res = client.images.upload_image(request=models.UploadImageRequestBody(
-    file=models.File(file_name="photo.jpg", content=image_bytes),
-    target_path="photos/private.jpg",
+    file=models.File(file_name="private.jpg", content=image_bytes),
+    target_path="photos",  # stored as photos/private.jpg
     visibility="private",
 ))
 ```
@@ -114,7 +117,7 @@ res = client.images.upload_image(request=models.UploadImageRequestBody(
 # List all images (default limit: 50)
 res = client.images.list_images()
 for image in res.image_list_response.images:
-    print(image.url)
+    print(image.cdn_url)  # image.url is the API path /api/v1/images/{id}
 
 # With pagination
 res = client.images.list_images(limit=20, offset=40)
@@ -126,7 +129,7 @@ res = client.images.list_images(path="photos/")
 res = client.images.list_images(limit=20)
 while res is not None:
     for image in res.image_list_response.images:
-        print(image.url)
+        print(image.cdn_url)
     res = res.next()
 ```
 
@@ -162,18 +165,10 @@ res = client.images.create_signed_url(
 )
 print(res.signed_url_response.signed_url)
 
-# With transformation parameters
-res = client.images.create_signed_url(
-    id="img_abc123",
-    expires_in_seconds=3600,
-    transformation=models.Transformation(
-        width=800,
-        height=600,
-        fit="cover",
-        quality=85,
-    ),
-)
-print(res.signed_url_response.signed_url)
+# Add transformation parameters to the signed URL when you use it
+# (w and h are capped at 4096 on signed URLs)
+signed_url = res.signed_url_response.signed_url
+print(f"{signed_url}&w=800&h=600&fit=cover&q=85")
 ```
 
 ### Update Visibility (Pro)
@@ -236,7 +231,7 @@ print(res.preset.name)
 
 # Delete preset
 res = client.presets.delete_preset(name="thumbnail")
-print(res.delete_preset_response.message)  # "Preset deleted successfully"
+print(res.delete_preset_response.message)  # "Preset has been deleted"
 ```
 
 ## Usage
@@ -288,7 +283,7 @@ async def main():
         res = await client.images.upload_image_async(
             request=models.UploadImageRequestBody(
                 file=models.File(file_name="photo.jpg", content=f.read()),
-                target_path="photos/vacation.jpg",
+                target_path="photos",
             )
         )
 
@@ -304,8 +299,14 @@ asyncio.run(main())
 ### Async Context Manager
 
 ```python
-async with Imgsrc(bearer_auth="imgsrc_YOUR_API_KEY") as client:
-    res = await client.images.get_image_async(id="img_abc123")
+import asyncio
+from img_src import Imgsrc
+
+async def main():
+    async with Imgsrc(bearer_auth="imgsrc_YOUR_API_KEY") as client:
+        res = await client.images.get_image_async(id="img_abc123")
+
+asyncio.run(main())
 ```
 
 ## Framework Examples
@@ -329,7 +330,7 @@ async def upload(file: UploadFile):
                 file_name=file.filename,
                 content=content,
             ),
-            target_path=f"uploads/{file.filename}",
+            target_path="uploads",
         )
     )
     return {"url": res.upload_response.url}
@@ -356,7 +357,7 @@ def upload(request):
                     file_name=file.name,
                     content=file.read(),
                 ),
-                target_path=f"uploads/{file.name}",
+                target_path="uploads",
             )
         )
         return JsonResponse({"url": res.upload_response.url})
@@ -380,7 +381,7 @@ def upload():
                 file_name=file.filename,
                 content=file.read(),
             ),
-            target_path=f"uploads/{file.filename}",
+            target_path="uploads",
         )
     )
     return jsonify({"url": res.upload_response.url})

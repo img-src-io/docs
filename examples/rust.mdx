@@ -7,6 +7,15 @@ description: "Using img-src with Rust applications"
 
 This guide shows how to integrate img-src into your Rust applications.
 
+These examples use the `img_src` crate with `tokio`. The upload handlers and processing pipeline also use the `tempfile` crate to write temporary files.
+
+```toml
+[dependencies]
+img_src = "0.3"
+tokio = { version = "1", features = ["full"] }
+tempfile = "3"
+```
+
 ## Basic Usage
 
 Use the SDK for type-safe API access:
@@ -26,11 +35,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let res = images_api::upload_image(
         &config,
         Some(PathBuf::from("photo.jpg")),
-        Some("photos/vacation.jpg"),
+        Some("photos"), // target folder; stored as photos/photo.jpg
         None,
     ).await?;
 
-    println!("Uploaded: {}", res.url);
+    // res.url is a relative path; available_formats holds full CDN URLs
+    println!("Uploaded: {}", res.available_formats.webp);
     Ok(())
 }
 ```
@@ -119,6 +129,7 @@ use axum::{
 };
 use img_src::apis::{configuration::Configuration, images_api};
 use serde_json::{json, Value};
+use std::path::Path;
 use std::sync::Arc;
 
 struct AppState {
@@ -135,28 +146,29 @@ async fn upload(
             continue;
         }
 
-        let filename = field.file_name().unwrap_or("upload").to_string();
+        // Keep only the last path component of the client's file name.
+        // The upload is stored under this name.
+        let filename = Path::new(field.file_name().unwrap_or("upload"))
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("upload")
+            .to_string();
         let data = field.bytes().await.unwrap();
 
-        // Write to temp file for upload
-        let temp_path = std::env::temp_dir().join(&filename);
+        // Write to a fresh temp dir (removed on drop) so requests don't collide
+        let temp_dir = tempfile::tempdir().unwrap();
+        let temp_path = temp_dir.path().join(&filename);
         tokio::fs::write(&temp_path, &data).await.unwrap();
 
-        match images_api::upload_image(
+        return match images_api::upload_image(
             &state.config,
-            Some(temp_path.clone()),
-            Some(&format!("uploads/{}", filename)),
+            Some(temp_path),
+            Some("uploads"), // folder; the file name is appended
             None,
         ).await {
-            Ok(res) => {
-                let _ = tokio::fs::remove_file(&temp_path).await;
-                return Json(json!({ "url": res.url }));
-            }
-            Err(e) => {
-                let _ = tokio::fs::remove_file(&temp_path).await;
-                return Json(json!({ "error": e.to_string() }));
-            }
-        }
+            Ok(res) => Json(json!({ "url": res.available_formats.webp })),
+            Err(e) => Json(json!({ "error": e.to_string() })),
+        };
     }
 
     Json(json!({ "error": "No file provided" }))
@@ -199,6 +211,7 @@ use actix_multipart::Multipart;
 use actix_web::{web, App, HttpResponse, HttpServer};
 use futures_util::StreamExt;
 use img_src::apis::{configuration::Configuration, images_api};
+use std::path::Path;
 use std::sync::Arc;
 
 struct AppState {
@@ -213,8 +226,18 @@ async fn upload(
     let mut filename = String::from("upload");
 
     while let Some(Ok(mut field)) = payload.next().await {
-        if let Some(name) = field.content_disposition().get_filename() {
-            filename = name.to_string();
+        // Only read the "file" field
+        if field.name() != Some("file") {
+            continue;
+        }
+        // Keep only the last path component of the client's file name.
+        // The upload is stored under this name.
+        if let Some(name) = field.content_disposition().and_then(|cd| cd.get_filename()) {
+            filename = Path::new(name)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("upload")
+                .to_string();
         }
 
         while let Some(Ok(chunk)) = field.next().await {
@@ -228,8 +251,16 @@ async fn upload(
         }));
     }
 
-    // Write to temp file for upload
-    let temp_path = std::env::temp_dir().join(&filename);
+    // Write to a fresh temp dir (removed on drop) so requests don't collide
+    let temp_dir = match tempfile::tempdir() {
+        Ok(dir) => dir,
+        Err(e) => {
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": e.to_string()
+            }));
+        }
+    };
+    let temp_path = temp_dir.path().join(&filename);
     if let Err(e) = tokio::fs::write(&temp_path, &data).await {
         return HttpResponse::InternalServerError().json(serde_json::json!({
             "error": e.to_string()
@@ -238,20 +269,16 @@ async fn upload(
 
     match images_api::upload_image(
         &state.config,
-        Some(temp_path.clone()),
-        Some(&format!("uploads/{}", filename)),
+        Some(temp_path),
+        Some("uploads"), // folder; the file name is appended
         None,
     ).await {
-        Ok(res) => {
-            let _ = tokio::fs::remove_file(&temp_path).await;
-            HttpResponse::Ok().json(serde_json::json!({ "url": res.url }))
-        }
-        Err(e) => {
-            let _ = tokio::fs::remove_file(&temp_path).await;
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": e.to_string()
-            }))
-        }
+        Ok(res) => HttpResponse::Ok().json(serde_json::json!({
+            "url": res.available_formats.webp
+        })),
+        Err(e) => HttpResponse::InternalServerError().json(serde_json::json!({
+            "error": e.to_string()
+        })),
     }
 }
 
@@ -293,7 +320,7 @@ async fn main() -> std::io::Result<()> {
 Upload multiple images concurrently using tokio:
 
 ```rust
-use img_src::apis::{configuration::Configuration, images_api, Error};
+use img_src::apis::{configuration::Configuration, images_api};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -306,17 +333,13 @@ async fn upload_images(
         .map(|path| {
             let config = config.clone();
             tokio::spawn(async move {
-                let filename = path.file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("upload");
-
                 match images_api::upload_image(
                     &config,
                     Some(path),
-                    Some(&format!("batch/{}", filename)),
+                    Some("batch"), // folder; the file name is appended
                     None,
                 ).await {
-                    Ok(res) => Ok(res.url),
+                    Ok(res) => Ok(res.available_formats.webp),
                     Err(e) => Err(e.to_string()),
                 }
             })
@@ -366,34 +389,33 @@ Combine img-src with local image processing:
 use image::{DynamicImage, ImageFormat};
 use img_src::apis::{configuration::Configuration, images_api};
 use std::io::Cursor;
-use std::path::PathBuf;
 
 async fn process_and_upload(
     config: &Configuration,
     img: DynamicImage,
-    path: &str,
+    folder: &str,   // e.g. "processed"
+    filename: &str, // stored name, e.g. "photo-gray.jpg"; use a different one per image
 ) -> Result<String, Box<dyn std::error::Error>> {
     // Apply local processing (e.g., watermark, filter)
     let processed = img.grayscale();
 
-    // Encode to bytes and write to temp file
+    // Encode to bytes and write to a fresh temp dir (removed on drop)
     let mut bytes = Vec::new();
     processed.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Jpeg)?;
 
-    let temp_path = std::env::temp_dir().join("processed.jpg");
+    let temp_dir = tempfile::tempdir()?;
+    let temp_path = temp_dir.path().join(filename);
     tokio::fs::write(&temp_path, &bytes).await?;
 
-    // Upload to img-src
+    // Upload to img-src; stored as {folder}/{filename}
     let res = images_api::upload_image(
         config,
-        Some(temp_path.clone()),
-        Some(path),
+        Some(temp_path),
+        Some(folder),
         None,
     ).await?;
 
-    let _ = tokio::fs::remove_file(&temp_path).await;
-
-    Ok(res.url)
+    Ok(res.available_formats.webp)
 }
 ```
 
@@ -414,7 +436,7 @@ struct Cli {
     #[arg(required = true)]
     files: Vec<PathBuf>,
 
-    /// Destination path prefix
+    /// Destination folder
     #[arg(short, long, default_value = "uploads")]
     prefix: String,
 }
@@ -433,17 +455,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|n| n.to_str())
             .unwrap_or("upload");
 
-        let path = format!("{}/{}", cli.prefix, filename);
-
         print!("Uploading {}...", filename);
 
         match images_api::upload_image(
             &config,
             Some(file),
-            Some(&path),
+            Some(&cli.prefix), // folder; the file name is appended
             None,
         ).await {
-            Ok(res) => println!(" done: {}", res.url),
+            Ok(res) => println!(" done: {}", res.available_formats.webp),
             Err(e) => println!(" error: {}", e),
         }
     }

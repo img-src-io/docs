@@ -22,7 +22,7 @@
     "primary": {
       "type": "button",
       "label": "Get Started",
-      "href": "https://img-src.io/sign-up"
+      "href": "https://img-src.io"
     }
   },
   "navigation": {
@@ -74,7 +74,9 @@
               "api-reference/images/search",
               "api-reference/images/get",
               "api-reference/images/delete",
-              "api-reference/images/signed-url"
+              "api-reference/images/delete-by-path",
+              "api-reference/images/signed-url",
+              "api-reference/images/update-visibility"
             ]
           },
           {

@@ -11,13 +11,13 @@ description: "Serverless image processing and delivery API with global edge netw
 
 <CardGroup cols={2}>
   <Card title="Edge Processing" icon="globe">
-    Images are processed at 300+ edge locations closest to your users, minimizing latency to under 50ms globally.
+    img-src caches transformed images on a global edge network and serves repeat requests from a location near your users.
   </Card>
   <Card title="On-Demand Transformation" icon="wand-magic-sparkles">
     Resize, crop, and convert images via URL parameters. No pre-processing or build steps required.
   </Card>
   <Card title="Modern Formats" icon="image">
-    Automatic WebP and AVIF delivery based on browser support, reducing bandwidth by up to 50%.
+    Change the file extension to convert an image to WebP, AVIF, JPEG XL, JPEG, or PNG. Alternatively, add `?auto=format` to serve AVIF or WebP based on browser support.
   </Card>
   <Card title="Simple Integration" icon="code">
     Drop-in replacement for your image URLs. Works with React, Next.js, Vue, or any static site.
@@ -51,9 +51,17 @@ curl -X POST https://api.img-src.io/api/v1/images \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -F "file=@photo.jpg"
 
-# Response includes your CDN URL
+# Response (abridged): url is relative to https://img-src.io/i
 {
-  "url": "https://img-src.io/i/username/photo.jpg"
+  "id": "a1b2c3d4e5f67890",
+  "url": "/username/photo.jpg",
+  "available_formats": {
+    "webp": "https://img-src.io/i/username/photo.webp",
+    "avif": "https://img-src.io/i/username/photo.avif",
+    "jpeg": "https://img-src.io/i/username/photo.jpg",
+    "png": "https://img-src.io/i/username/photo.png",
+    "jxl": "https://img-src.io/i/username/photo.jxl"
+  }
 }
 ```
 

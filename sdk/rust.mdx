@@ -17,8 +17,9 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-img_src = "0.2"
+img_src = "0.3"
 tokio = { version = "1", features = ["full"] }
+serde_json = "1" # only for the json! examples below
 ```
 
 ## Quick Start
@@ -36,12 +37,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let res = images_api::upload_image(
         &config,
         Some(PathBuf::from("photo.jpg")),
-        Some("photos/vacation.jpg"),
+        Some("photos"), // folder; the image is stored as photos/photo.jpg
         None,
     ).await?;
 
     println!("{}", res.url);
-    // https://img-src.io/i/username/photos/vacation.jpg
+    // "/username/photos/photo.jpg" (path only, no host)
+    println!("{}", res.available_formats.webp);
+    // "https://img-src.io/i/username/photos/photo.webp"
 
     Ok(())
 }
@@ -85,15 +88,15 @@ use std::path::PathBuf;
 let res = images_api::upload_image(
     &config,
     Some(PathBuf::from("photo.jpg")),
-    Some("photos/vacation.jpg"),
+    Some("photos"),
     None,
 ).await?;
 
 // With visibility (Pro)
 let res = images_api::upload_image(
     &config,
-    Some(PathBuf::from("photo.jpg")),
-    Some("photos/private.jpg"),
+    Some(PathBuf::from("private.jpg")), // the file name becomes the stored name
+    Some("photos"),
     Some("private"),
 ).await?;
 ```
@@ -106,7 +109,10 @@ use img_src::apis::images_api;
 // List all images (default limit: 50)
 let res = images_api::list_images(&config, None, None, None).await?;
 for image in &res.images {
-    println!("{}", image.url);
+    // image.url is the API path /api/v1/images/{id}; cdn_url is optional
+    if let Some(cdn_url) = &image.cdn_url {
+        println!("{}", cdn_url);
+    }
 }
 
 // With pagination
@@ -147,7 +153,6 @@ use img_src::models::CreateSignedUrlRequest;
 
 let req = CreateSignedUrlRequest {
     expires_in_seconds: Some(3600), // 1 hour (default)
-    transformation: None,
 };
 
 let res = images_api::create_signed_url(&config, "img_abc123", Some(req)).await?;
@@ -282,11 +287,11 @@ The SDK supports two TLS backends:
 ```toml
 # Default - uses system native TLS
 [dependencies]
-img_src = "0.2"
+img_src = "0.3"
 
 # Use rustls instead (no system OpenSSL dependency)
 [dependencies]
-img_src = { version = "0.2", default-features = false, features = ["rustls-tls"] }
+img_src = { version = "0.3", default-features = false, features = ["rustls-tls"] }
 ```
 
 ## Types
@@ -324,6 +329,8 @@ use img_src::models::{
 
 ## Axum Example
 
+This example also requires `axum` (with the `multipart` feature enabled) and `serde_json`.
+
 ```rust
 use axum::{
     extract::{Multipart, State},
@@ -355,7 +362,7 @@ async fn upload(
             match images_api::upload_image(
                 &state.config,
                 Some(temp_path.clone()),
-                Some(&format!("uploads/{}", filename)),
+                Some("uploads"),
                 None,
             ).await {
                 Ok(res) => {
@@ -405,6 +412,8 @@ async fn main() {
 
 ## Actix-web Example
 
+This example also requires `actix-web`, `actix-multipart`, `futures-util`, and `serde_json`.
+
 ```rust
 use actix_multipart::Multipart;
 use actix_web::{web, App, HttpResponse, HttpServer};
@@ -450,7 +459,7 @@ async fn upload(
     match images_api::upload_image(
         &state.config,
         Some(temp_path.clone()),
-        Some(&format!("uploads/{}", filename)),
+        Some("uploads"),
         None,
     ).await {
         Ok(res) => {

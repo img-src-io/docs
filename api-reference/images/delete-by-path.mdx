@@ -1,0 +1,33 @@
+---
+title: Delete Image by Path
+api: DELETE /api/v1/images/path/{username}/{filepath}
+description: Remove one path from an image
+---
+
+Removes a single path from an image. If you remove the last path, the API also deletes the image. To delete an image and all its paths, use [Delete Image](/api-reference/images/delete).
+
+| Parameter | Description |
+|-----------|-------------|
+| `username` | Your username. If you use someone else's username, the API returns `403 FORBIDDEN`. |
+| `filepath` | The path listed in the image's `paths` field, such as `photos/photo.jpg`. The path can contain slashes. If the path doesn't exist, the API returns `404 NOT_FOUND`. |
+
+<RequestExample>
+```bash cURL
+curl -X DELETE https://api.img-src.io/api/v1/images/path/username/photos/photo.jpg \
+  -H "Authorization: Bearer imgsrc_YOUR_API_KEY"
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 OK
+{
+  "success": true,
+  "message": "Image deleted",
+  "remaining_paths": [],
+  "image_deleted": true,
+  "deleted_at": "2025-01-21T12:00:00.000Z"
+}
+```
+</ResponseExample>
+
+If the image still has other paths, `message` is `Path removed` and `image_deleted` is `false`. The `remaining_paths` field lists those paths.

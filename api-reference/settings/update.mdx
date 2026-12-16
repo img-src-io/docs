@@ -24,6 +24,7 @@ curl -X PUT https://api.img-src.io/api/v1/settings \
     "id": "user_abc123",
     "username": "johndoe",
     "email": "john@example.com",
+    "plan": "free",
     "delivery_formats": ["webp", "jpeg"],
     "default_quality": 85,
     "default_fit_mode": "cover",
@@ -43,12 +44,18 @@ curl -X PUT https://api.img-src.io/api/v1/settings \
 
 ## Updatable Fields
 
+All fields are optional. Any field you omit keeps its current value.
+
 | Field | Type | Description |
 |-------|------|-------------|
 | `delivery_formats` | array | Preferred output formats in order |
-| `default_quality` | integer | Default quality (1-100) |
-| `default_fit_mode` | string | Default fit mode |
-| `default_max_width` | integer | Default max width (null to clear) |
-| `default_max_height` | integer | Default max height (null to clear) |
+| `default_quality` | integer | Preferred quality (1-100) |
+| `default_fit_mode` | string | Preferred fit mode |
+| `default_max_width` | integer | Preferred maximum width (null to clear) |
+| `default_max_height` | integer | Preferred maximum height (null to clear) |
 | `theme` | string | UI theme preference |
 | `language` | string | UI language preference |
+
+<Note>
+  img-src saves `delivery_formats`, `default_quality`, `default_fit_mode`, `default_max_width`, and `default_max_height` as preferences. The CDN does not apply them. The URL's file extension or `auto=format` determines the output format. URL parameters control quality, fit, and size.
+</Note>

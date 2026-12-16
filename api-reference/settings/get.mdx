@@ -18,6 +18,7 @@ curl https://api.img-src.io/api/v1/settings \
     "id": "user_abc123",
     "username": "johndoe",
     "email": "john@example.com",
+    "plan": "free",
     "delivery_formats": ["webp", "avif", "jpeg"],
     "default_quality": 80,
     "default_fit_mode": "contain",
@@ -33,3 +34,9 @@ curl https://api.img-src.io/api/v1/settings \
 }
 ```
 </ResponseExample>
+
+`plan` is either `free` or `pro`. The `total_uploads` field counts your current images, so it decreases when you delete an image. Both `created_at` and `updated_at` are Unix timestamps in seconds.
+
+<Note>
+  img-src saves `delivery_formats`, `default_quality`, `default_fit_mode`, `default_max_width`, and `default_max_height` as preferences. The CDN does not apply them. The URL's file extension or `auto=format` determines the output format. URL parameters control quality, fit, and size.
+</Note>

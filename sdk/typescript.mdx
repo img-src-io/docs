@@ -8,7 +8,7 @@ description: "Official TypeScript/JavaScript SDK for img-src"
 The official TypeScript SDK for img-src provides type-safe access to the API with full autocompletion support.
 
 <Info>
-  **Package:** `@img-src/sdk` | **Runtime:** Node.js 18+ | [npm](https://www.npmjs.com/package/@img-src/sdk) | [GitHub](https://github.com/img-src-io/sdk-typescript)
+  **Package:** `@img-src/sdk` | **Runtime:** Node.js 20+ | [npm](https://www.npmjs.com/package/@img-src/sdk) | [GitHub](https://github.com/img-src-io/sdk-typescript)
 </Info>
 
 ## Installation
@@ -45,11 +45,13 @@ const { uploadResponse } = await client.images.uploadImage({
     fileName: "photo.jpg",
     content: fs.readFileSync("photo.jpg"),
   },
-  targetPath: "photos/vacation.jpg",
+  targetPath: "photos", // folder; the image is stored as photos/photo.jpg
 });
 
 console.log(uploadResponse?.url);
-// https://img-src.io/i/username/photos/vacation.jpg
+// "/username/photos/photo.jpg" (path only, no host)
+console.log(uploadResponse?.availableFormats.webp);
+// "https://img-src.io/i/username/photos/photo.webp"
 console.log(uploadResponse?.id);         // "a1b2c3d4e5f67890"
 console.log(uploadResponse?.size);       // 102400 (bytes)
 console.log(uploadResponse?.format);     // "jpeg"
@@ -95,20 +97,23 @@ const { uploadResponse } = await client.images.uploadImage({
     fileName: "photo.jpg",
     content: fs.readFileSync("photo.jpg"),
   },
-  targetPath: "photos/vacation.jpg",
+  targetPath: "photos",
 });
 
-// From a Blob
+// From a Blob (pass a file name; a bare Blob is sent without one)
 const blob = new Blob([fs.readFileSync("photo.jpg")]);
 const { uploadResponse: res } = await client.images.uploadImage({
-  file: blob,
-  targetPath: "photos/vacation.jpg",
+  file: { fileName: "photo.jpg", content: blob },
+  targetPath: "photos",
 });
 
-// With visibility (Pro)
+// Private image (Pro): the upload request has no visibility field,
+// so upload first, then make the image private
 const { uploadResponse: privateImg } = await client.images.uploadImage({
-  file: blob,
-  targetPath: "photos/private.jpg",
+  file: { fileName: "private.jpg", content: fs.readFileSync("private.jpg") },
+  targetPath: "photos",
+});
+await client.images.updateImageVisibility(privateImg!.id, {
   visibility: "private",
 });
 ```
@@ -119,11 +124,16 @@ const { uploadResponse: privateImg } = await client.images.uploadImage({
 // List all images (default limit: 50)
 const { imageListResponse } = await client.images.listImages();
 for (const image of imageListResponse?.images ?? []) {
-  console.log(image.url);
+  console.log(image.cdnUrl); // image.url is the API path /api/v1/images/{id}
 }
 
 // With pagination
 const { imageListResponse: page } = await client.images.listImages(20, 40);
+
+// Iterate over every page
+for await (const p of await client.images.listImages(20)) {
+  console.log(p.imageListResponse?.images.length);
+}
 
 // Filter by path prefix
 const { imageListResponse: photos } = await client.images.listImages(
@@ -153,7 +163,7 @@ console.log(metadataResponse?.metadata?.originalFilename);   // "photo.jpg"
 console.log(metadataResponse?.metadata?.dominantColor);      // "3a7bd5" (hex without #)
 console.log(metadataResponse?.metadata?.uploadedAt);         // Date object
 console.log(metadataResponse?.visibility);                   // "public"
-console.log(metadataResponse?.urls);                         // { original, webp, avif, jpeg, png }
+console.log(metadataResponse?.urls);                         // { original, webp, avif, jpeg, png, jxl }
 ```
 
 ### Delete
@@ -224,8 +234,8 @@ await client.presets.updatePreset("preset_id", {
   params: { w: 250, h: 250, fit: "cover" },
 });
 
-// Delete preset
-await client.presets.deletePreset("preset_id");
+// Delete preset (takes the preset name, not the ID)
+await client.presets.deletePreset("thumbnail");
 ```
 
 ## Usage
@@ -234,7 +244,7 @@ await client.presets.deletePreset("preset_id");
 const { usageResponse } = await client.usage.getUsage();
 
 console.log(`Plan: ${usageResponse?.planName}`);
-console.log(`Status: ${usageResponse?.planStatus}`);         // "active" | "cancelling" | "expired"
+console.log(`Status: ${usageResponse?.planStatus}`);         // "active" | "cancelled" | "expired" | "none"
 console.log(`Images: ${usageResponse?.totalImages}`);
 console.log(`Storage: ${usageResponse?.storageUsedGb} GB`);  // also storageUsedMb, storageUsedBytes
 
@@ -403,8 +413,8 @@ export async function POST(request: Request) {
   const file = formData.get("file") as File;
 
   const { uploadResponse } = await client.images.uploadImage({
-    file: new Blob([await file.arrayBuffer()]),
-    targetPath: `uploads/${file.name}`,
+    file, // a File keeps its name
+    targetPath: "uploads",
   });
 
   return NextResponse.json(uploadResponse);
@@ -424,8 +434,8 @@ const client = new Imgsrc({ bearerAuth: process.env.IMGSRC_API_KEY! });
 
 app.post("/upload", upload.single("file"), async (req, res) => {
   const { uploadResponse } = await client.images.uploadImage({
-    file: new Blob([req.file!.buffer]),
-    targetPath: `uploads/${req.file!.originalname}`,
+    file: { fileName: req.file!.originalname, content: req.file!.buffer },
+    targetPath: "uploads",
   });
 
   res.json(uploadResponse);

@@ -25,6 +25,7 @@ package main
 import (
     "context"
     "fmt"
+    "io"
     "os"
 
     sdkgo "github.com/img-src-io/sdk-go"
@@ -44,14 +45,16 @@ func main() {
             FileName: "photo.jpg",
             Content:  content,
         },
-        TargetPath: sdkgo.String("photos/vacation.jpg"),
+        TargetPath: sdkgo.String("photos"), // folder; the image is stored as photos/photo.jpg
     })
     if err != nil {
         panic(err)
     }
 
     fmt.Println(res.UploadResponse.URL)
-    // https://img-src.io/i/username/photos/vacation.jpg
+    // "/username/photos/photo.jpg" (path only, no host)
+    fmt.Println(res.UploadResponse.AvailableFormats.Webp)
+    // "https://img-src.io/i/username/photos/photo.webp"
 }
 ```
 
@@ -59,6 +62,7 @@ func main() {
 
 ```go
 import (
+    "os"
     "time"
 
     sdkgo "github.com/img-src-io/sdk-go"
@@ -91,6 +95,7 @@ import (
     "os"
 
     sdkgo "github.com/img-src-io/sdk-go"
+    "github.com/img-src-io/sdk-go/models/components"
     "github.com/img-src-io/sdk-go/models/operations"
 )
 
@@ -104,17 +109,17 @@ res, err := s.Images.Upload(ctx, &operations.UploadImageRequestBody{
         FileName: "photo.jpg",
         Content:  content,
     },
-    TargetPath: sdkgo.String("photos/vacation.jpg"),
+    TargetPath: sdkgo.String("photos"),
 })
 
 // With visibility (Pro)
-res, err := s.Images.Upload(ctx, &operations.UploadImageRequestBody{
+res, err = s.Images.Upload(ctx, &operations.UploadImageRequestBody{
     File: &operations.File{
-        FileName: "photo.jpg",
+        FileName: "private.jpg",
         Content:  content,
     },
-    TargetPath: sdkgo.String("photos/private.jpg"),
-    Visibility: (*components.Visibility)(sdkgo.String("private")),
+    TargetPath: sdkgo.String("photos"), // stored as photos/private.jpg
+    Visibility: components.VisibilityPrivate.ToPointer(),
 })
 ```
 
@@ -124,14 +129,17 @@ res, err := s.Images.Upload(ctx, &operations.UploadImageRequestBody{
 // List all images (default limit: 50)
 res, err := s.Images.List(ctx, nil, nil, nil)
 for _, image := range res.ImageListResponse.Images {
-    fmt.Println(image.URL)
+    // image.URL is the API path /api/v1/images/{id}; CdnURL is optional
+    if image.CdnURL != nil {
+        fmt.Println(*image.CdnURL)
+    }
 }
 
 // With pagination
-res, err := s.Images.List(ctx, sdkgo.Int64(20), sdkgo.Int64(40), nil)
+res, err = s.Images.List(ctx, sdkgo.Int64(20), sdkgo.Int64(40), nil)
 
 // Filter by path prefix
-res, err := s.Images.List(ctx, sdkgo.Int64(50), nil, sdkgo.String("photos/"))
+res, err = s.Images.List(ctx, sdkgo.Int64(50), nil, sdkgo.String("photos/"))
 ```
 
 ### Search
@@ -147,9 +155,10 @@ for _, result := range res.SearchResponse.Results {
 
 ```go
 res, err := s.Images.GetMetadata(ctx, "img_abc123")
-fmt.Printf("Dimensions: %dx%d\n",
-    res.MetadataResponse.Metadata.Width,
-    res.MetadataResponse.Metadata.Height)
+meta := res.MetadataResponse.Metadata
+if meta.Width != nil && meta.Height != nil {
+    fmt.Printf("Dimensions: %dx%d\n", *meta.Width, *meta.Height)
+}
 ```
 
 ### Delete
@@ -222,7 +231,7 @@ preset, err := s.Presets.CreatePreset(ctx, &components.CreatePresetRequest{
 })
 
 // Get preset
-preset, err := s.Presets.GetPreset(ctx, "preset_id")
+fetched, err := s.Presets.GetPreset(ctx, "preset_id")
 
 // Update preset
 _, err = s.Presets.UpdatePreset(ctx, "preset_id", &components.UpdatePresetRequest{
@@ -233,8 +242,8 @@ _, err = s.Presets.UpdatePreset(ctx, "preset_id", &components.UpdatePresetReques
     },
 })
 
-// Delete preset
-_, err = s.Presets.DeletePreset(ctx, "preset_id")
+// Delete preset (takes the preset name, not the ID)
+_, err = s.Presets.DeletePreset(ctx, "thumbnail")
 ```
 
 ## Usage
@@ -243,7 +252,7 @@ _, err = s.Presets.DeletePreset(ctx, "preset_id")
 res, err := s.Usage.Get(ctx)
 
 fmt.Printf("Plan: %s\n", res.UsageResponse.PlanName)
-fmt.Printf("Storage: %.2f MB\n", res.UsageResponse.StorageUsedMB)
+fmt.Printf("Storage: %.2f MB\n", res.UsageResponse.StorageUsedMb)
 fmt.Printf("Uploads this period: %d\n", res.UsageResponse.CurrentPeriod.Uploads)
 ```
 
@@ -324,7 +333,7 @@ func uploadImages(s *sdkgo.Imgsrc, paths []string) ([]string, error) {
                     FileName: filepath.Base(p),
                     Content:  data,
                 },
-                TargetPath: sdkgo.String("batch/" + filepath.Base(p)),
+                TargetPath: sdkgo.String("batch"),
             })
             if err != nil {
                 mu.Lock()
@@ -334,7 +343,7 @@ func uploadImages(s *sdkgo.Imgsrc, paths []string) ([]string, error) {
             }
 
             mu.Lock()
-            urls = append(urls, res.UploadResponse.URL)
+            urls = append(urls, res.UploadResponse.AvailableFormats.Webp)
             mu.Unlock()
         }(path)
     }
@@ -380,7 +389,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
             FileName: header.Filename,
             Content:  content,
         },
-        TargetPath: sdkgo.String("uploads/" + header.Filename),
+        TargetPath: sdkgo.String("uploads"),
     })
     if err != nil {
         http.Error(w, err.Error(), http.StatusInternalServerError)

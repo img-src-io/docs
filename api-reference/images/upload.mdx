@@ -4,27 +4,59 @@ api: POST /api/v1/images
 description: Upload a new image
 ---
 
+Send the image as `multipart/form-data`.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `file` | file | The image file (required). Its size must be between 100 bytes and 5 MB. |
+| `target_path` | string | Destination folder, such as `photos` or `blog/2024`. The API appends the file name. For example, if you set `target_path=photos` and upload `photo.jpg`, the API stores it as `photos/photo.jpg`. Omit this field to store the image at the top level. |
+| `visibility` | string | `public` (default) or `private`. Private images require the Pro plan and are available only through [signed URLs](/api-reference/images/signed-url). |
+
 <RequestExample>
 ```bash cURL
 curl -X POST https://api.img-src.io/api/v1/images \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
   -F "file=@photo.jpg" \
-  -F "path=photos/vacation.jpg"
+  -F "target_path=photos"
 ```
 </RequestExample>
 
 <ResponseExample>
 ```json 201 Created
 {
-  "id": "img_abc123",
-  "url": "https://img-src.io/i/username/photos/vacation.jpg",
-  "paths": ["photos/vacation.jpg"],
-  "content_type": "image/jpeg",
+  "id": "a1b2c3d4e5f67890",
+  "hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "url": "/username/photos/photo.jpg",
+  "paths": ["photos/photo.jpg"],
+  "is_new": true,
   "size": 1234567,
-  "width": 4000,
-  "height": 3000,
-  "sha256": "abc123...",
-  "created_at": 1704067200
+  "format": "jpeg",
+  "available_formats": {
+    "webp": "https://img-src.io/i/username/photos/photo.webp",
+    "avif": "https://img-src.io/i/username/photos/photo.avif",
+    "jpeg": "https://img-src.io/i/username/photos/photo.jpg",
+    "png": "https://img-src.io/i/username/photos/photo.png",
+    "jxl": "https://img-src.io/i/username/photos/photo.jxl"
+  },
+  "uploaded_at": "2025-01-21T12:00:00.000Z",
+  "visibility": "public",
+  "_links": {
+    "self": "/api/v1/images/a1b2c3d4e5f67890",
+    "delete": "/api/v1/images/a1b2c3d4e5f67890"
+  }
 }
 ```
 </ResponseExample>
+
+`url` is relative to the CDN base URL `https://img-src.io/i`. The `available_formats` field contains the full CDN URL for each output format.
+
+## Errors
+
+| Status | Code | When |
+|--------|------|------|
+| 400 | `BAD_REQUEST` | The file is missing, is smaller than 100 bytes, or uses an unsupported format. This error also occurs if `target_path` or `visibility` is invalid. |
+| 403 | `FORBIDDEN` | You specify `visibility=private` on the Free plan |
+| 409 | `DUPLICATE_IMAGE` | You've already uploaded an image with the same content. The response body includes `existing_image`. |
+| 409 | `PATH_CONFLICT` | Another image already uses this path, regardless of the file extension. For example, `photos/photo.png` conflicts with `photos/photo.jpg` because both images would share the same CDN URLs. |
+| 413 | `PAYLOAD_TOO_LARGE` | The file is larger than 5 MB |
+| 429 | `LIMIT_EXCEEDED` | The upload would exceed your monthly upload limit or your storage limit |

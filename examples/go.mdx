@@ -38,16 +38,18 @@ func main() {
     content, _ := io.ReadAll(file)
     res, err := s.Images.Upload(context.Background(), &operations.UploadImageRequestBody{
         File: &operations.File{
-            FileName: "photo.jpg",
+            FileName: "vacation.jpg", // stored file name
             Content:  content,
         },
-        TargetPath: sdkgo.String("photos/vacation.jpg"),
+        // Target folder; the image is stored at photos/vacation.jpg
+        TargetPath: sdkgo.String("photos"),
     })
     if err != nil {
         log.Fatal(err)
     }
 
-    fmt.Println(res.UploadResponse.URL)
+    // UploadResponse.URL is a relative path; AvailableFormats holds full CDN URLs
+    fmt.Println(res.UploadResponse.AvailableFormats.Webp)
 }
 ```
 
@@ -69,7 +71,6 @@ type TransformOptions struct {
     Height  int
     Fit     string
     Quality int
-    Format  string
     Preset  string
 }
 
@@ -108,13 +109,14 @@ func BuildURL(username, path string, opts *TransformOptions) string {
 
 // Usage
 func main() {
-    url := BuildURL("john", "photo.jpg", &TransformOptions{
+    imgURL := BuildURL("john", "photo.jpg", &TransformOptions{
         Width:   800,
         Height:  600,
         Fit:     "cover",
         Quality: 85,
     })
-    // https://img-src.io/i/john/photo.jpg?w=800&h=600&fit=cover&q=85
+    fmt.Println(imgURL)
+    // https://img-src.io/i/john/photo.jpg?fit=cover&h=600&q=85&w=800
 }
 ```
 
@@ -143,8 +145,10 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    // Parse multipart form (max 10MB)
-    if err := r.ParseMultipartForm(10 << 20); err != nil {
+    // img-src accepts files up to 5 MB; cap the body a little above that
+    // to leave room for the multipart framing
+    r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
+    if err := r.ParseMultipartForm(6 << 20); err != nil {
         http.Error(w, "File too large", http.StatusBadRequest)
         return
     }
@@ -164,7 +168,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
             FileName: header.Filename,
             Content:  content,
         },
-        TargetPath: sdkgo.String("uploads/" + header.Filename),
+        TargetPath: sdkgo.String("uploads"), // folder; the file name is appended
     })
     if err != nil {
         http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -174,7 +178,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
     // Return JSON response
     w.Header().Set("Content-Type", "application/json")
     json.NewEncoder(w).Encode(map[string]string{
-        "url": res.UploadResponse.URL,
+        "url": res.UploadResponse.AvailableFormats.Webp,
     })
 }
 
@@ -218,14 +222,14 @@ func main() {
                 FileName: header.Filename,
                 Content:  content,
             },
-            TargetPath: sdkgo.String("uploads/" + header.Filename),
+            TargetPath: sdkgo.String("uploads"), // folder; the file name is appended
         })
         if err != nil {
             c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
             return
         }
 
-        c.JSON(http.StatusOK, gin.H{"url": res.UploadResponse.URL})
+        c.JSON(http.StatusOK, gin.H{"url": res.UploadResponse.AvailableFormats.Webp})
     })
 
     r.GET("/images", func(c *gin.Context) {
@@ -284,7 +288,7 @@ func main() {
                 FileName: file.Filename,
                 Content:  content,
             },
-            TargetPath: sdkgo.String("uploads/" + file.Filename),
+            TargetPath: sdkgo.String("uploads"), // folder; the file name is appended
         })
         if err != nil {
             return c.JSON(http.StatusInternalServerError, map[string]string{
@@ -293,7 +297,7 @@ func main() {
         }
 
         return c.JSON(http.StatusOK, map[string]string{
-            "url": res.UploadResponse.URL,
+            "url": res.UploadResponse.AvailableFormats.Webp,
         })
     })
 
@@ -342,7 +346,7 @@ func main() {
                 FileName: file.Filename,
                 Content:  content,
             },
-            TargetPath: sdkgo.String("uploads/" + file.Filename),
+            TargetPath: sdkgo.String("uploads"), // folder; the file name is appended
         })
         if err != nil {
             return c.Status(500).JSON(fiber.Map{
@@ -351,7 +355,7 @@ func main() {
         }
 
         return c.JSON(fiber.Map{
-            "url": res.UploadResponse.URL,
+            "url": res.UploadResponse.AvailableFormats.Webp,
         })
     })
 
@@ -402,7 +406,7 @@ func uploadImages(s *sdkgo.Imgsrc, paths []string) ([]string, error) {
                     FileName: filepath.Base(p),
                     Content:  data,
                 },
-                TargetPath: sdkgo.String("batch/" + filepath.Base(p)),
+                TargetPath: sdkgo.String("batch"), // folder; the file name is appended
             })
             if err != nil {
                 mu.Lock()
@@ -412,7 +416,7 @@ func uploadImages(s *sdkgo.Imgsrc, paths []string) ([]string, error) {
             }
 
             mu.Lock()
-            urls = append(urls, res.UploadResponse.URL)
+            urls = append(urls, res.UploadResponse.AvailableFormats.Webp)
             mu.Unlock()
         }(path)
     }
@@ -522,26 +526,34 @@ func galleryHandler(w http.ResponseWriter, r *http.Request) {
 
 ```go
 import (
+    "context"
     "errors"
+    "log"
 
+    sdkgo "github.com/img-src-io/sdk-go"
     "github.com/img-src-io/sdk-go/models/apierrors"
 )
 
-res, err := s.Images.GetMetadata(ctx, "nonexistent")
-if err != nil {
-    var apiErr *apierrors.APIError
-    var errResp *apierrors.ErrorResponse
+func printImage(ctx context.Context, s *sdkgo.Imgsrc, id string) {
+    res, err := s.Images.GetMetadata(ctx, id)
+    if err != nil {
+        var apiErr *apierrors.APIError
+        var errResp *apierrors.ErrorResponse
 
-    switch {
-    case errors.As(err, &errResp):
-        // Structured API error
-        log.Printf("API error: %s", errResp.Error_.Message)
-    case errors.As(err, &apiErr):
-        // HTTP error
-        log.Printf("HTTP %d: %s", apiErr.StatusCode, apiErr.Body)
-    default:
-        // Network/other errors
-        log.Printf("Error: %v", err)
+        switch {
+        case errors.As(err, &errResp):
+            // Structured API error
+            log.Printf("API error: %s", errResp.Error_.Message)
+        case errors.As(err, &apiErr):
+            // HTTP error
+            log.Printf("HTTP %d: %s", apiErr.StatusCode, apiErr.Body)
+        default:
+            // Network/other errors
+            log.Printf("Error: %v", err)
+        }
+        return
     }
+
+    log.Printf("Image %s: %s", id, res.MetadataResponse.Urls.Original)
 }
 ```

@@ -154,8 +154,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const { uploadResponse } = await client.images.uploadImage({
-      file: new Blob([await file.arrayBuffer()]),
-      targetPath: path || `uploads/${file.name}`,
+      // Pass the file name; a bare Blob is stored as "blob"
+      file: { fileName: file.name, content: await file.arrayBuffer() },
+      // Target folder; the file name is appended (uploads/photo.jpg)
+      targetPath: path || 'uploads',
     });
 
     return NextResponse.json(uploadResponse);
@@ -177,8 +179,9 @@ import { Imgsrc } from '@img-src/sdk';
 
 const client = new Imgsrc({ bearerAuth: process.env.IMGSRC_API_KEY! });
 
-export default async function ImagePage({ params }: { params: { id: string } }) {
-  const { metadataResponse } = await client.images.getImage(params.id);
+export default async function ImagePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { metadataResponse } = await client.images.getImage(id);
   const meta = metadataResponse!.metadata!;
 
   return (
@@ -221,17 +224,19 @@ export default async function GalleryPage() {
 
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-      {imageListResponse?.images?.map((image) => (
-        <div key={image.id} className="aspect-square relative">
-          <Image
-            src={`${image.url}?w=400&h=400&fit=cover`}
-            alt=""
-            fill
-            sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            className="object-cover rounded-lg"
-          />
-        </div>
-      ))}
+      {imageListResponse?.images
+        ?.filter((image) => image.cdnUrl) // skip items without a CDN URL
+        .map((image) => (
+          <div key={image.id} className="aspect-square relative">
+            <Image
+              src={`${image.cdnUrl}?w=400&h=400&fit=cover`}
+              alt=""
+              fill
+              sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className="object-cover rounded-lg"
+            />
+          </div>
+        ))}
     </div>
   );
 }
@@ -344,7 +349,9 @@ export const runtime = 'edge';
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const title = searchParams.get('title') || 'My Site';
-  const image = searchParams.get('image');
+  const image = searchParams.get('image'); // e.g. "username/hero.jpg"
+  // ImageResponse cannot decode WebP or AVIF, so request a PNG
+  const imagePng = image ? image.replace(/\.[^./]+$/, '') + '.png' : null;
 
   return new ImageResponse(
     (
@@ -358,9 +365,9 @@ export async function GET(request: Request) {
           backgroundColor: '#000',
         }}
       >
-        {image && (
+        {imagePng && (
           <img
-            src={`https://img-src.io/i/${image}?w=1200&h=630&fit=cover`}
+            src={`https://img-src.io/i/${imagePng}?w=1200&h=630&fit=cover`}
             style={{ position: 'absolute', width: '100%', height: '100%' }}
           />
         )}

@@ -15,7 +15,7 @@ MCP is an open protocol that allows AI assistants to securely access external to
 |------|-------------|
 | `upload_image` | Upload image from local file or URL |
 | `list_images` | List images in folder |
-| `search_images` | Search by filename/path |
+| `search_images` | Search by file name |
 | `get_image` | Get image metadata |
 | `delete_image` | Delete an image |
 | `get_usage` | View usage statistics |
@@ -42,7 +42,7 @@ pnpm dlx @img-src/mcp-server
 
 1. Sign in to [img-src.io](https://img-src.io)
 2. Navigate to [Settings](https://img-src.io/settings)
-3. Click **Create API Key**
+3. In the **API Keys** section, click **Create**. Enter a name and click **Create Key**
 4. Copy the key (starts with `imgsrc_`)
 
 <Warning>
@@ -80,14 +80,20 @@ Add to your Claude Desktop configuration file:
 
 ### Claude Code
 
-Add to your Claude Code settings:
+Use the Claude Code CLI to add the server.
+
+```bash
+claude mcp add img-src -e IMG_SRC_API_KEY=imgsrc_your_api_key_here -- npx -y @img-src/mcp-server
+```
+
+Alternatively, add the server to the project's `.mcp.json` file to share it with the project.
 
 ```json
 {
   "mcpServers": {
     "img-src": {
       "command": "npx",
-      "args": ["@img-src/mcp-server"],
+      "args": ["-y", "@img-src/mcp-server"],
       "env": {
         "IMG_SRC_API_KEY": "imgsrc_your_api_key_here"
       }
@@ -119,7 +125,7 @@ Upload an image from a local file or URL to your img-src.io account.
   Provide one of: `file_path` (preferred), `url`, or `data`+`mimeType`.
 </Info>
 
-**Supported formats:** JPEG, PNG, GIF, WebP, AVIF, BMP, TIFF, ICO, SVG, HEIC/HEIF
+**Supported formats:** JPEG, PNG, GIF, WebP, AVIF, BMP, TIFF, ICO, SVG, HEIC/HEIF, JXL
 
 **Example prompts:**
 ```
@@ -135,7 +141,7 @@ Upload https://example.com/image.png to my account
 ```
 
 <Info>
-  Images are automatically deduplicated by content hash. Uploading the same image twice won't create duplicates.
+  The server identifies duplicate images by their content hash. If you upload an image you already have, the upload fails with a `409 DUPLICATE_IMAGE` error that identifies the existing image. No new image is created.
 </Info>
 
 ### list_images
@@ -154,12 +160,11 @@ List my images in the photos/vacation folder
 
 ### search_images
 
-Search for images by filename or path.
+Search for images by their original file name. The search is case-insensitive and excludes folder paths.
 
 **Parameters:**
-- `query` (required): Search query
+- `query` (required): Text to find in the file name (1-100 characters)
 - `limit` (optional): Max results (default: 20, max: 100)
-- `offset` (optional): Results to skip
 
 **Example prompt:**
 ```
@@ -203,7 +208,7 @@ View your current usage statistics.
 Show my img-src usage stats
 ```
 
-Returns uploads, storage, bandwidth, and API request usage against your plan limits.
+The tool compares your uploads, storage usage, API requests, and transformations with your plan limits. The tool always reports bandwidth usage as 0 because img-src does not yet track it.
 
 ### get_settings
 
@@ -220,12 +225,14 @@ Generate a CDN URL with optional image transformations.
 
 **Parameters:**
 - `username` (required): Image owner's username
-- `filepath` (required): Image path
+- `filepath` (required): Image path without the file extension (for example, `photos/beach`)
 - `width` (optional): Resize width in pixels
 - `height` (optional): Resize height in pixels
 - `fit` (optional): `cover`, `contain`, `fill`, or `scale-down`
-- `quality` (optional): 1-100 (default: 80)
-- `format` (optional): `webp`, `avif`, `jpeg`, or `png`
+- `quality` (optional): 1-100. If you omit this option, the URL has no `q` parameter and the CDN uses its default quality of 80.
+- `format` (optional): `webp`, `avif`, `jpeg`, `png`, or `jxl` (default: `webp`)
+
+The tool can add only width, height, fit, quality, and format to a CDN URL. For other transformations, add the parameters directly to the URL. See [Image Transformation](/guides/image-transformation).
 
 **Example prompt:**
 ```
@@ -312,9 +319,9 @@ Use the find-images prompt with "vacation"
 > **User:** How much storage am I using?
 
 > **Claude:** Your img-src.io usage:
-> - Storage: 245 MB / 500 MB (49%)
-> - Uploads: 67 / 100 this month
-> - Bandwidth: 1.2 GB / 5 GB
+> - Storage: 2.4 GB / 10 GB (24%)
+> - Uploads: 67 / 100 this period
+> - Transformations: 412 / 1,000 this period
 
 ## Troubleshooting
 
@@ -360,9 +367,9 @@ Use the find-images prompt with "vacation"
 ### API Key Security
 
 - **API key protection:** Store your API key securely. Use environment variables, not hardcoded values.
-- **Scoped permissions:** Create keys with minimal required scopes. Use read-only keys when write access isn't needed.
+- **Dedicated key:** Use a separate key for the MCP server so you can delete it without affecting other integrations.
 - **Key rotation:** Rotate API keys periodically and delete unused keys.
-- **Monitor usage:** Check `last_used_at` in Settings > API Keys to detect unauthorized access.
+- **Monitor usage:** In Settings > API Keys, review each key's request count and last use to detect unauthorized access.
 
 ### SSRF Protection
 
