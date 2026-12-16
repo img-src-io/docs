@@ -9,7 +9,7 @@ This guide will help you upload your first image and serve it with transformatio
 
 ## Prerequisites
 
-- An img-src account ([Sign up free](https://img-src.io/sign-up))
+- An img-src account ([Sign up free](https://img-src.io))
 
 ---
 
@@ -22,7 +22,7 @@ The fastest way to get started — no code or API key required.
 1. Go to [img-src.io/publish](https://img-src.io/publish) and sign in
 2. Drag & drop images or folders into the upload area, or click **Select Files** / **Select Folder**
    - Max **5MB** per file, up to **20 files** at a time
-4. Once the upload completes, you'll see **"Publish complete"** with a preview of each image
+3. When the upload finishes, you see **"Publish complete"** and a preview of each image
 
 ### Step 2: Get Your CDN URLs
 
@@ -79,8 +79,8 @@ For automated workflows, use the API directly or through an SDK.
 ### Step 1: Get Your API Key
 
 1. Go to [img-src.io/settings](https://img-src.io/settings)
-2. Click **Create API Key**
-3. Give it a name and copy the key (it won't be shown again)
+2. In the API Keys section, click **Create**
+3. Enter a name in the **Create API Key** dialog and confirm. Copy the key immediately because the dashboard shows it only once.
 
 <Warning>
   Keep your API key secure. Don't commit it to version control or expose it in client-side code.
@@ -94,7 +94,7 @@ For automated workflows, use the API directly or through an SDK.
 curl -X POST https://api.img-src.io/api/v1/images \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
   -F "file=@photo.jpg" \
-  -F "path=photos/vacation.jpg"
+  -F "target_path=photos"
 ```
 
 ```typescript TypeScript
@@ -108,11 +108,11 @@ const { uploadResponse } = await client.images.uploadImage({
     fileName: "photo.jpg",
     content: fs.readFileSync("photo.jpg"),
   },
-  targetPath: "photos/vacation.jpg",
+  targetPath: "photos",
 });
 
 console.log(uploadResponse?.url);
-// https://img-src.io/i/username/photos/vacation.jpg
+// /username/photos/photo.jpg
 ```
 
 ```python Python
@@ -124,11 +124,11 @@ client = Imgsrc(bearer_auth="imgsrc_YOUR_API_KEY")
 with open("photo.jpg", "rb") as f:
     res = client.images.upload_image(request=models.UploadImageRequestBody(
         file=models.File(file_name="photo.jpg", content=f.read()),
-        target_path="photos/vacation.jpg",
+        target_path="photos",
     ))
 
 print(res.upload_response.url)
-# https://img-src.io/i/username/photos/vacation.jpg
+# /username/photos/photo.jpg
 ```
 
 ```go Go
@@ -136,12 +136,14 @@ import (
     "context"
     "fmt"
     "io"
+    "log"
     "os"
 
     sdkgo "github.com/img-src-io/sdk-go"
     "github.com/img-src-io/sdk-go/models/operations"
 )
 
+ctx := context.Background()
 s := sdkgo.New(sdkgo.WithSecurity("imgsrc_YOUR_API_KEY"))
 
 file, err := os.Open("photo.jpg")
@@ -151,19 +153,19 @@ if err != nil {
 defer file.Close()
 
 content, _ := io.ReadAll(file)
-res, err := s.Images.Upload(context.Background(), &operations.UploadImageRequestBody{
+res, err := s.Images.Upload(ctx, &operations.UploadImageRequestBody{
     File: &operations.File{
         FileName: "photo.jpg",
         Content:  content,
     },
-    TargetPath: sdkgo.String("photos/vacation.jpg"),
+    TargetPath: sdkgo.String("photos"),
 })
 if err != nil {
     log.Fatal(err)
 }
 
 fmt.Println(res.UploadResponse.URL)
-// https://img-src.io/i/username/photos/vacation.jpg
+// /username/photos/photo.jpg
 ```
 
 ```rust Rust
@@ -176,28 +178,40 @@ config.bearer_access_token = Some("imgsrc_YOUR_API_KEY".to_string());
 let res = images_api::upload_image(
     &config,
     Some(PathBuf::from("photo.jpg")),
-    Some("photos/vacation.jpg"),
+    Some("photos"),
     None,
 ).await?;
 
 println!("{}", res.url);
-// https://img-src.io/i/username/photos/vacation.jpg
+// /username/photos/photo.jpg
 ```
 
 </CodeGroup>
 
-The response includes your CDN URL:
+`target_path` specifies the destination folder. The API appends the file name, so this example stores the image at `photos/photo.jpg`. The response uses `https://img-src.io/i` as the CDN base URL. The `url` field contains the path relative to that base. The `available_formats` field contains the full CDN URL for each output format.
 
 ```json
 {
-  "id": "img_abc123",
-  "url": "https://img-src.io/i/username/photos/vacation.jpg",
-  "paths": ["photos/vacation.jpg"],
-  "content_type": "image/jpeg",
+  "id": "a1b2c3d4e5f67890",
+  "hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "url": "/username/photos/photo.jpg",
+  "paths": ["photos/photo.jpg"],
+  "is_new": true,
   "size": 1234567,
-  "width": 4000,
-  "height": 3000,
-  "created_at": 1704067200
+  "format": "jpeg",
+  "available_formats": {
+    "webp": "https://img-src.io/i/username/photos/photo.webp",
+    "avif": "https://img-src.io/i/username/photos/photo.avif",
+    "jpeg": "https://img-src.io/i/username/photos/photo.jpg",
+    "png": "https://img-src.io/i/username/photos/photo.png",
+    "jxl": "https://img-src.io/i/username/photos/photo.jxl"
+  },
+  "uploaded_at": "2025-01-21T12:00:00.000Z",
+  "visibility": "public",
+  "_links": {
+    "self": "/api/v1/images/a1b2c3d4e5f67890",
+    "delete": "/api/v1/images/a1b2c3d4e5f67890"
+  }
 }
 ```
 
@@ -240,27 +254,27 @@ println!("{:?}", res.images);
 <CodeGroup>
 
 ```bash cURL
-curl -X DELETE https://api.img-src.io/api/v1/images/img_abc123 \
+curl -X DELETE https://api.img-src.io/api/v1/images/a1b2c3d4e5f67890 \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY"
 ```
 
 ```typescript TypeScript
-await client.images.deleteImage("img_abc123");
+await client.images.deleteImage("a1b2c3d4e5f67890");
 ```
 
 ```python Python
-client.images.delete_image(id="img_abc123")
+client.images.delete_image(id="a1b2c3d4e5f67890")
 ```
 
 ```go Go
-_, err := s.Images.Delete(ctx, "img_abc123")
+_, err := s.Images.Delete(ctx, "a1b2c3d4e5f67890")
 if err != nil {
     log.Fatal(err)
 }
 ```
 
 ```rust Rust
-images_api::delete_image(&config, "img_abc123").await?;
+images_api::delete_image(&config, "a1b2c3d4e5f67890").await?;
 ```
 
 </CodeGroup>

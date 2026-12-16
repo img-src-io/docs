@@ -19,11 +19,13 @@ curl -X DELETE https://api.img-src.io/api/v1/settings/presets/thumbnail \
 ```json 200 OK
 {
   "success": true,
-  "message": "Preset deleted"
+  "message": "Preset has been deleted"
 }
 ```
 </ResponseExample>
 
+Use the preset's **name** instead of its ID as the path parameter.
+
 <Warning>
-  After deletion, URLs using this preset will return a 400 error. Make sure to update your code before deleting.
+  Update any URLs that use the preset before you delete it. After deletion, those URLs still return an image. The CDN ignores `?p:name` and applies only the other parameters in the URL.
 </Warning>

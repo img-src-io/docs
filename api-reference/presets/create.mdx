@@ -29,7 +29,7 @@ curl -X POST https://api.img-src.io/api/v1/settings/presets \
 <ResponseExample>
 ```json 201 Created
 {
-  "id": "preset_abc123",
+  "id": "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17",
   "name": "thumbnail",
   "description": "200x200 thumbnail with cover fit",
   "params": {
@@ -39,7 +39,8 @@ curl -X POST https://api.img-src.io/api/v1/settings/presets \
     "format": "webp"
   },
   "created_at": 1704067200,
-  "updated_at": 1704067200
+  "updated_at": 1704067200,
+  "usage_count": 0
 }
 ```
 </ResponseExample>
@@ -48,16 +49,27 @@ curl -X POST https://api.img-src.io/api/v1/settings/presets \
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `name` | string | Yes | Preset name (alphanumeric, hyphens, underscores) |
-| `description` | string | No | Human-readable description |
+| `name` | string | Yes | Preset name (1-50 characters). Each name must be unique per user. Use `?p:name` in URLs. |
+| `description` | string | No | Human-readable description, up to 200 characters |
 | `params` | object | Yes | Transformation parameters |
 
 ## Available Params
 
+`params` accepts the same parameters as a transformation URL, including `w`/`width`, `h`/`height`, `q`/`quality`, `fit`, `format`, `ar`, `gravity`, `trim`, `pad`, `bg`, `blur`, `sharpen`, `rotate`, `flip`, `grayscale`, `brightness`, `contrast`, `saturation`, `strip`, `auto`, and `lqip`. The API also accepts `dpr`, but it has no effect on the output. Set `w` and `h` to the final pixel size. If you specify any other key or an out-of-range value, the API returns `400 BAD_REQUEST` and explains why in the error message. See the [Presets guide](/guides/presets#available-parameters) for types and ranges.
+
 | Param | Type | Description |
 |-------|------|-------------|
-| `w` | integer | Width in pixels |
-| `h` | integer | Height in pixels |
-| `fit` | string | Fit mode: cover, contain, fill, scale-down |
+| `w` | integer | Width in pixels (1-8192) |
+| `h` | integer | Height in pixels (1-8192) |
+| `fit` | string | Set the fit mode to `contain` (default), `cover`, `fill`, or `scale-down` |
 | `q` | integer | Quality (1-100) |
-| `format` | string | Output format: webp, avif, jpeg, png |
+| `format` | string | Set the output format to `webp`, `avif`, `jpeg`, `jpg`, `png`, `jxl`, or `auto`. This setting overrides the file extension in the URL. |
+
+## Errors
+
+| Status | Code | When |
+|--------|------|------|
+| 400 | `BAD_REQUEST` | Unknown parameter key or invalid value |
+| 403 | `PRO_REQUIRED` | Your account is not on the Pro plan |
+| 403 | `LIMIT_EXCEEDED` | Your account already has 100 presets |
+| 409 | `DUPLICATE_NAME` | A preset with this name already exists |

@@ -4,9 +4,11 @@ api: GET /api/v1/images/{id}
 description: Get image metadata by ID
 ---
 
+Use the 16-character hexadecimal image ID returned by the upload, list, or search endpoint.
+
 <RequestExample>
 ```bash cURL
-curl https://api.img-src.io/api/v1/images/img_abc123 \
+curl https://api.img-src.io/api/v1/images/a1b2c3d4e5f67890 \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY"
 ```
 </RequestExample>
@@ -14,15 +16,29 @@ curl https://api.img-src.io/api/v1/images/img_abc123 \
 <ResponseExample>
 ```json 200 OK
 {
-  "id": "img_abc123",
-  "url": "https://img-src.io/i/username/photos/vacation.jpg",
-  "paths": ["photos/vacation.jpg"],
-  "content_type": "image/jpeg",
-  "size": 1234567,
-  "width": 4000,
-  "height": 3000,
-  "sha256": "abc123...",
-  "created_at": 1704067200
+  "id": "a1b2c3d4e5f67890",
+  "metadata": {
+    "hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "original_filename": "photo.jpg",
+    "size": 1234567,
+    "uploaded_at": "2025-01-21T12:00:00.000Z",
+    "mime_type": "image/jpeg"
+  },
+  "urls": {
+    "original": "https://img-src.io/i/username/photos/photo.jpg",
+    "webp": "https://img-src.io/i/username/photos/photo.webp",
+    "avif": "https://img-src.io/i/username/photos/photo.avif",
+    "jpeg": "https://img-src.io/i/username/photos/photo.jpg",
+    "png": "https://img-src.io/i/username/photos/photo.png",
+    "jxl": "https://img-src.io/i/username/photos/photo.jxl"
+  },
+  "visibility": "public",
+  "_links": {
+    "self": "/api/v1/images/a1b2c3d4e5f67890",
+    "delete": "/api/v1/images/a1b2c3d4e5f67890"
+  }
 }
 ```
 </ResponseExample>
+
+The optional fields `metadata.width`, `metadata.height`, and `metadata.dominant_color` appear only when their values are known.

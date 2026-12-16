@@ -476,7 +476,7 @@
           "id": {
             "type": "string",
             "description": "Preset ID",
-            "example": "preset_abc123"
+            "example": "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17"
           },
           "name": {
             "type": "string",
@@ -917,12 +917,12 @@
           "self": {
             "type": "string",
             "description": "Link to the resource itself",
-            "example": "/api/v1/images/abc123"
+            "example": "/api/v1/images/abcdef1234567890"
           },
           "delete": {
             "type": "string",
             "description": "Link to delete the resource",
-            "example": "/api/v1/images/abc123"
+            "example": "/api/v1/images/abcdef1234567890"
           }
         },
         "required": [
@@ -1020,7 +1020,7 @@
             "type": "string",
             "format": "uri",
             "description": "The active signed URL",
-            "example": "https://cdn.img-src.io/john/photo.webp?sig=abc123"
+            "example": "https://img-src.io/i/john/photo.webp?sig=9f2c4e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1b3d5a7c9e1f3b5d7a9c1e3f5"
           },
           "expires_at": {
             "type": "integer",
@@ -1468,7 +1468,7 @@
             "type": "string",
             "format": "uri",
             "description": "Time-limited signed URL",
-            "example": "https://img-src.io/i/john/photo.webp?token=xxx&expires=1704153600"
+            "example": "https://img-src.io/i/john/photo.webp?sig=9f2c4e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1b3d5a7c9e1f3b5d7a9c1e3f5"
           },
           "expires_at": {
             "type": "integer",
@@ -1748,7 +1748,16 @@
             "items": {
               "$ref": "#/components/schemas/SubscriptionInvoice"
             },
-            "description": "Recent invoices"
+            "description": "Recent invoices (empty for Polar; see the billing portal)"
+          },
+          "billing_provider": {
+            "type": "string",
+            "enum": [
+              "lemonsqueezy",
+              "polar"
+            ],
+            "example": "polar",
+            "description": "Payment provider that owns the subscription (absent on the free plan)"
           }
         },
         "required": [
@@ -2256,6 +2265,36 @@
         "required": [
           "name"
         ]
+      },
+      "CreateCheckoutRequest": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "pro"
+            ],
+            "example": "pro",
+            "description": "What to buy. Only the Pro plan is sold."
+          }
+        },
+        "required": [
+          "product"
+        ]
+      },
+      "BillingUrlResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://polar.sh/checkout/polar_c_xxx",
+            "description": "Polar-hosted page to redirect the browser to"
+          }
+        },
+        "required": [
+          "url"
+        ]
       }
     }
   },
@@ -2733,7 +2772,7 @@
             "schema": {
               "type": "string",
               "description": "Preset ID",
-              "example": "preset_abc123"
+              "example": "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17"
             },
             "required": true,
             "name": "id",
@@ -2809,7 +2848,7 @@
             "schema": {
               "type": "string",
               "description": "Preset ID",
-              "example": "preset_abc123"
+              "example": "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17"
             },
             "required": true,
             "name": "id",
@@ -3854,6 +3893,128 @@
           },
           "400": {
             "description": "No cancelled subscription to resume",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscription/checkout": {
+      "post": {
+        "tags": [
+          "Subscription"
+        ],
+        "summary": "Start checkout",
+        "description": "Create a Polar checkout for the Pro plan and return its URL. Browser session only.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingUrlResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already subscribed to Pro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscription/portal": {
+      "post": {
+        "tags": [
+          "Subscription"
+        ],
+        "summary": "Open billing portal",
+        "description": "Return a short-lived Polar customer portal URL (invoices, payment method). Browser session only.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Portal session created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingUrlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not billed through Polar",
             "content": {
               "application/json": {
                 "schema": {

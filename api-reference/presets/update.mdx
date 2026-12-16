@@ -10,7 +10,7 @@ description: Update an existing transformation preset (Pro only)
 
 <RequestExample>
 ```bash cURL
-curl -X PUT https://api.img-src.io/api/v1/settings/presets/preset_abc123 \
+curl -X PUT https://api.img-src.io/api/v1/settings/presets/3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17 \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -29,7 +29,7 @@ curl -X PUT https://api.img-src.io/api/v1/settings/presets/preset_abc123 \
 <ResponseExample>
 ```json 200 OK
 {
-  "id": "preset_abc123",
+  "id": "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17",
   "name": "thumbnail",
   "description": "Updated thumbnail preset",
   "params": {
@@ -40,11 +40,14 @@ curl -X PUT https://api.img-src.io/api/v1/settings/presets/preset_abc123 \
     "q": 85
   },
   "created_at": 1704067200,
-  "updated_at": 1704153600
+  "updated_at": 1704153600,
+  "usage_count": 0
 }
 ```
 </ResponseExample>
 
-<Warning>
-  Updating a preset affects all future requests using that preset name. Cached images are not affected.
-</Warning>
+Use the preset's ID (a UUID) as the path parameter. All fields are optional. Send only the fields you want to change.
+
+<Note>
+  The CDN caches images based on the preset's resolved parameters. When you change those parameters, new requests that use the preset return the updated image. Browsers that have already downloaded the image may keep their cached copy.
+</Note>

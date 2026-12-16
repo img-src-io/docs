@@ -16,112 +16,81 @@ Presets let you save transformation configurations and apply them with a simple 
 - **Consistency**: Same transformations across your application
 - **Simplicity**: Short, readable URLs
 - **Maintainability**: Update transformations in one place
-- **Performance**: Preset lookup is cached at the edge
 
 ## Available Parameters
 
-Presets support all image transformation parameters. Here's the complete reference:
+A preset's `params` object accepts the same parameters as a transformation URL. See the [Image Transformation guide](/guides/image-transformation) for a description of each parameter. The CDN ignores invalid values in URLs. When you create or update a preset, the API validates every key and value. If validation fails, the API returns `400` and explains why.
 
 ### Size & Layout
 
-| Parameter | Type | Description | Values | Default |
-|-----------|------|-------------|--------|---------|
-| `w` | integer | Width in pixels | 1-10000 | Auto |
-| `h` | integer | Height in pixels | 1-10000 | Auto |
-| `fit` | string | How the image fits within dimensions | See below | `cover` |
-| `aspect` | string | Aspect ratio constraint | See below | `original` |
+| Parameter | Type | Description | Values |
+|-----------|------|-------------|--------|
+| `w` / `width` | integer | Width in pixels | 1-8192 |
+| `h` / `height` | integer | Height in pixels | 1-8192 |
+| `fit` | string | How the image fits within the requested dimensions | `contain` (default), `cover`, `fill`, `scale-down` |
+| `ar` | string | Aspect ratio | `"W:H"`, e.g. `"16:9"` |
+| `gravity` | string | Crop anchor when you use `ar` without either `w` or `h` | `center`, `north`, `south`, `east`, `west`, `ne`, `nw`, `se`, `sw` |
+| `trim` | boolean | Remove a uniform border | `true`, `false` |
+| `pad` | integer | Border width in pixels on each side | 0-1000 |
+| `bg` | string | Background color for `pad` and `ar` | 6-digit hex without `#`, e.g. `"ffffff"` |
 
 **Fit mode values:**
 
 | Value | Description |
 |-------|-------------|
-| `cover` | Fill the dimensions, cropping excess (default) |
-| `contain` | Fit within dimensions, preserving aspect ratio (may have letterboxing) |
-| `fill` | Stretch to fill dimensions exactly (may distort) |
+| `contain` | Fit the image within the requested dimensions and preserve its aspect ratio (default). The CDN adds no padding. |
+| `cover` | Use a centered crop to fill the requested dimensions exactly |
+| `fill` | Stretch the image to the exact dimensions. This may distort the image. |
 | `scale-down` | Like `contain`, but never upscale smaller images |
 
-**Aspect ratio values:**
+### Quality & Format
 
-| Value | Description |
-|-------|-------------|
-| `original` | Keep original aspect ratio (default) |
-| `1:1` | Square |
-| `4:3` | Standard photo |
-| `16:9` | Widescreen |
-| `3:2` | Classic 35mm |
-| `21:9` | Ultra-wide |
+| Parameter | Type | Description | Values |
+|-----------|------|-------------|--------|
+| `q` / `quality` | integer | Compression quality | 1-100 (default: 80) |
+| `format` | string | Output format. This setting overrides the file extension in the URL. | `webp`, `avif`, `jpeg`, `jpg`, `png`, `jxl`, `auto` |
+| `strip` | boolean | Remove EXIF, XMP, and IPTC metadata | `true`, `false` |
+| `lqip` | boolean | Return a 32px blurred placeholder | `true`, `false` |
 
-### Quality & Display
-
-| Parameter | Type | Description | Values | Default |
-|-----------|------|-------------|--------|---------|
-| `q` | integer | Compression quality | 1-100 | 80 |
-| `dpr` | number | Device pixel ratio (Retina) | 1, 1.5, 2, 3 | 1 |
-| `crop` | string | Crop position when using `fit=cover` | See below | `center` |
-| `grayscale` | boolean | Convert to grayscale | `true`, `false` | `false` |
-
-**Crop position values:**
-
-| Value | Description |
-|-------|-------------|
-| `center` | Center of the image (default) |
-| `top` | Top edge |
-| `bottom` | Bottom edge |
-| `left` | Left edge |
-| `right` | Right edge |
-| `top-left` | Top-left corner |
-| `top-right` | Top-right corner |
-| `bottom-left` | Bottom-left corner |
-| `bottom-right` | Bottom-right corner |
-| `attention` | Auto-detect important area (faces, objects) |
-| `entropy` | Area with highest visual complexity |
+`format: "auto"` selects AVIF, WebP, or JPEG based on the browser's `Accept` header. It works the same way as `?auto=format` in a URL.
 
 ### Effects & Transform
 
-| Parameter | Type | Description | Values | Default |
-|-----------|------|-------------|--------|---------|
-| `blur` | number | Gaussian blur radius | 0-100 | 0 (none) |
-| `sharpen` | number | Sharpen intensity | 0-100 | 0 (none) |
-| `rotate` | integer | Rotation angle | 0, 90, 180, 270, `auto` | 0 (none) |
-| `flip` | string | Flip/mirror the image | `h`, `v`, `both` | none |
+| Parameter | Type | Description | Values |
+|-----------|------|-------------|--------|
+| `blur` | number | Gaussian blur (sigma) | 0.1-100 |
+| `sharpen` | number | Sharpening strength (sigma) | 0.1-10 |
+| `rotate` | integer | Rotate clockwise | `90`, `180`, `270` |
+| `flip` | string | Mirror the image | `h` (or `horizontal`), `v` (or `vertical`) |
+| `grayscale` | boolean | Convert to grayscale | `true`, `false` |
+| `brightness` | number | Brightness (1 = unchanged) | 0.5-2.0 |
+| `contrast` | number | Contrast (1 = unchanged) | 0.5-2.0 |
+| `saturation` | number | Color saturation (0 = grayscale, 1 = unchanged) | 0-2.0 |
 
-**Rotate values:**
+Omit a parameter to keep its default behavior. Parameters have no "off" value. For example, `blur: 0` and `rotate: 0` both return `400`.
 
-| Value | Description |
-|-------|-------------|
-| `0` | No rotation (default) |
-| `90` | Rotate 90° clockwise |
-| `180` | Rotate 180° |
-| `270` | Rotate 270° clockwise (90° counter-clockwise) |
-| `auto` | Auto-rotate based on EXIF orientation |
+<Note>
+  In a preset, `blur` accepts values up to 100. In a URL, the maximum `blur` value is 10. Only presets support stronger blur.
+</Note>
 
-**Flip values:**
+<Tip>
+  For Retina displays, set `w` and `h` to the final pixel size. For example, use `w: 400` for a 200px slot at 2x. Setting `dpr` in a preset has no effect on the output size.
+</Tip>
 
-| Value | Description |
-|-------|-------------|
-| `h` | Flip horizontally (mirror) |
-| `v` | Flip vertically |
-| `both` | Flip both horizontally and vertically |
-
-### Example: All Parameters
+### Example: Many Parameters
 
 ```json
 {
-  "name": "full-example",
-  "description": "Example with all parameters",
+  "name": "product-card",
+  "description": "Full-size image padded to a white square",
   "params": {
-    "w": 800,
-    "h": 600,
-    "fit": "cover",
-    "aspect": "16:9",
+    "ar": "1:1",
+    "fit": "contain",
+    "bg": "ffffff",
     "q": 85,
-    "dpr": 2,
-    "crop": "attention",
-    "grayscale": false,
-    "blur": 0,
-    "sharpen": 10,
-    "rotate": "auto",
-    "flip": null
+    "format": "webp",
+    "sharpen": 1,
+    "strip": true
   }
 }
 ```
@@ -134,11 +103,9 @@ Presets support all image transformation parameters. Here's the complete referen
     {
       "name": "thumbnail-2x",
       "params": {
-        "w": 200,
-        "h": 200,
+        "w": 400,
+        "h": 400,
         "fit": "cover",
-        "crop": "attention",
-        "dpr": 2,
         "q": 80
       }
     }
@@ -153,9 +120,8 @@ Presets support all image transformation parameters. Here's the complete referen
         "w": 400,
         "h": 500,
         "fit": "cover",
-        "crop": "attention",
         "grayscale": true,
-        "sharpen": 15
+        "sharpen": 1
       }
     }
     ```
@@ -182,9 +148,8 @@ Presets support all image transformation parameters. Here's the complete referen
       "name": "social-wide",
       "params": {
         "w": 1200,
-        "aspect": "16:9",
+        "h": 675,
         "fit": "cover",
-        "crop": "attention",
         "q": 85
       }
     }
@@ -193,7 +158,7 @@ Presets support all image transformation parameters. Here's the complete referen
 </AccordionGroup>
 
 <Tip>
-  You don't need to specify all parameters. Omitted parameters use default values or are auto-calculated (e.g., height is auto-calculated if only width is provided).
+  If you omit a parameter, img-src uses its default value or calculates it. For example, if you specify only the width, img-src calculates the height from the aspect ratio.
 </Tip>
 
 ## Creating a Preset
@@ -217,52 +182,51 @@ curl -X POST https://api.img-src.io/api/v1/settings/presets \
 ```
 
 ```typescript TypeScript
-const preset = await client.presets.create({
-  name: 'thumbnail',
-  description: '200x200 square thumbnail',
-  params: {
-    w: 200,
-    h: 200,
-    fit: 'cover',
-    q: 80
-  }
+const { preset } = await client.presets.createPreset({
+  name: "thumbnail",
+  description: "200x200 square thumbnail",
+  params: { w: 200, h: 200, fit: "cover", q: 80 },
 });
+console.log(preset?.id); // UUID, used to get or update the preset
 ```
 
 ```python Python
-preset = client.presets.create(
+from img_src import models
+
+res = client.presets.create_preset(request=models.CreatePresetRequest(
     name="thumbnail",
     description="200x200 square thumbnail",
-    params={
-        "w": 200,
-        "h": 200,
-        "fit": "cover",
-        "q": 80
-    }
-)
+    params={"w": 200, "h": 200, "fit": "cover", "q": 80},
+))
+print(res.preset.id)
 ```
 
 ```go Go
-preset, err := client.Presets.Create(ctx, &imgsrc.CreatePresetParams{
+res, err := s.Presets.CreatePreset(ctx, &components.CreatePresetRequest{
     Name:        "thumbnail",
-    Description: "200x200 square thumbnail",
-    Params: map[string]interface{}{
+    Description: sdkgo.String("200x200 square thumbnail"),
+    Params: map[string]any{
         "w": 200, "h": 200, "fit": "cover", "q": 80,
     },
 })
 if err != nil {
     log.Fatal(err)
 }
+fmt.Println(res.Preset.ID)
 ```
 
 ```rust Rust
-let preset = client
-    .presets()
-    .create("thumbnail")
-    .description("200x200 square thumbnail")
-    .params(json!({"w": 200, "h": 200, "fit": "cover", "q": 80}))
-    .send()
-    .await?;
+use img_src::apis::presets_api;
+use img_src::models::CreatePresetRequest;
+use std::collections::HashMap;
+
+let params: HashMap<String, serde_json::Value> = serde_json::from_value(
+    serde_json::json!({"w": 200, "h": 200, "fit": "cover", "q": 80}),
+)?;
+let mut req = CreatePresetRequest::new("thumbnail".to_string(), params);
+req.description = Some("200x200 square thumbnail".to_string());
+let preset = presets_api::create_preset(&config, Some(req)).await?;
+println!("{}", preset.id);
 ```
 
 </CodeGroup>
@@ -377,40 +341,42 @@ curl https://api.img-src.io/api/v1/settings/presets \
 ```
 
 ```typescript TypeScript
-const presets = await client.presets.list();
-console.log(presets);
+const { listPresetsResponse } = await client.presets.listPresets();
+console.log(listPresetsResponse.presets);
 ```
 
 ```python Python
-presets = client.presets.list()
-print(presets)
+res = client.presets.list_presets()
+print(res.list_presets_response.presets)
 ```
 
 ```go Go
-result, err := client.Presets.List(ctx)
+res, err := s.Presets.ListPresets(ctx)
 if err != nil {
     log.Fatal(err)
 }
-fmt.Println(result.Presets)
+fmt.Println(res.ListPresetsResponse.Presets)
 ```
 
 ```rust Rust
-let result = client.presets().list().await?;
-println!("{:?}", result.presets);
+let res = presets_api::list_presets(&config).await?;
+println!("{:?}", res.presets);
 ```
 
 </CodeGroup>
 
 ## Updating a Preset
 
-<Warning>
-  Updating a preset affects all future requests. Cached images using the old parameters will continue to be served until cache expires or is purged.
-</Warning>
+To update a preset, use its `id` (a UUID) instead of its name. The API returns this ID when you create or list presets.
+
+<Note>
+  The CDN caches images based on the preset's resolved parameters. When you change those parameters, new requests that use the preset return the updated image. Browsers may continue to show a previously downloaded image because they can cache image responses for up to a year.
+</Note>
 
 <CodeGroup>
 
 ```bash cURL
-curl -X PUT https://api.img-src.io/api/v1/settings/presets/preset_abc123 \
+curl -X PUT https://api.img-src.io/api/v1/settings/presets/3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17 \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -424,26 +390,21 @@ curl -X PUT https://api.img-src.io/api/v1/settings/presets/preset_abc123 \
 ```
 
 ```typescript TypeScript
-await client.presets.update('preset_abc123', {
-  params: {
-    w: 250,
-    h: 250,
-    fit: 'cover',
-    q: 80
-  }
+await client.presets.updatePreset("3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17", {
+  params: { w: 250, h: 250, fit: "cover", q: 80 },
 });
 ```
 
 ```python Python
-client.presets.update(
-    "preset_abc123",
-    params={"w": 250, "h": 250, "fit": "cover", "q": 80}
+client.presets.update_preset(
+    id="3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17",
+    params={"w": 250, "h": 250, "fit": "cover", "q": 80},
 )
 ```
 
 ```go Go
-_, err := client.Presets.Update(ctx, "preset_abc123", &imgsrc.UpdatePresetParams{
-    Params: map[string]interface{}{"w": 250, "h": 250, "fit": "cover", "q": 80},
+_, err := s.Presets.UpdatePreset(ctx, "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17", &components.UpdatePresetRequest{
+    Params: map[string]any{"w": 250, "h": 250, "fit": "cover", "q": 80},
 })
 if err != nil {
     log.Fatal(err)
@@ -451,18 +412,24 @@ if err != nil {
 ```
 
 ```rust Rust
-client.presets().update("preset_abc123")
-    .params(json!({"w": 250, "h": 250, "fit": "cover", "q": 80}))
-    .send()
-    .await?;
+use img_src::models::UpdatePresetRequest;
+
+let params: HashMap<String, serde_json::Value> = serde_json::from_value(
+    serde_json::json!({"w": 250, "h": 250, "fit": "cover", "q": 80}),
+)?;
+let mut req = UpdatePresetRequest::new();
+req.params = Some(params);
+presets_api::update_preset(&config, "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17", Some(req)).await?;
 ```
 
 </CodeGroup>
 
 ## Deleting a Preset
 
+To delete a preset, use its **name**.
+
 <Warning>
-  After deletion, URLs using this preset will return a 400 error. Update your code first.
+  Update any URLs that use the preset before you delete it. After deletion, those URLs still work. The CDN ignores `?p:thumbnail` and applies only the other parameters in the URL.
 </Warning>
 
 <CodeGroup>
@@ -473,49 +440,47 @@ curl -X DELETE https://api.img-src.io/api/v1/settings/presets/thumbnail \
 ```
 
 ```typescript TypeScript
-await client.presets.delete('thumbnail');
+await client.presets.deletePreset("thumbnail");
 ```
 
 ```python Python
-client.presets.delete("thumbnail")
+client.presets.delete_preset(name="thumbnail")
 ```
 
 ```go Go
-err := client.Presets.Delete(ctx, "thumbnail")
+_, err := s.Presets.DeletePreset(ctx, "thumbnail")
 if err != nil {
     log.Fatal(err)
 }
 ```
 
 ```rust Rust
-client.presets().delete("thumbnail").await?;
+presets_api::delete_preset(&config, "thumbnail").await?;
 ```
 
 </CodeGroup>
 
 ## Preset Naming Rules
 
-- Alphanumeric characters, hyphens, and underscores
-- 1-50 characters
+- 1-50 characters, with leading and trailing spaces removed
 - Case-sensitive
-- Must be unique per user
+- Each name must be unique per user. A duplicate returns `409 DUPLICATE_NAME`.
 
-Valid names:
+The API places no restrictions on the characters in a preset name. The name appears in URLs as `?p:name`, so use letters, digits, hyphens, and underscores to avoid URL encoding.
+
+Good names:
 - `thumbnail`
 - `hero-image`
 - `product_large`
 - `og_1200x630`
 
-Invalid names:
-- `my preset` (spaces)
-- `@avatar` (special characters)
-- `` (empty)
-
 ## Limits
 
 | Plan | Max Presets |
 |------|-------------|
-| Pro | 50 |
+| Pro | 100 |
+
+If you try to create a preset after you reach the limit, the API returns `403 LIMIT_EXCEEDED`. On the Free plan, preset endpoints return `403 PRO_REQUIRED`.
 
 ## Best Practices
 

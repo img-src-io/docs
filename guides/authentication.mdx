@@ -11,15 +11,16 @@ img-src uses API keys for authentication. This guide covers how to create, use, 
 
 1. Sign in to [img-src.io](https://img-src.io)
 2. Navigate to [Settings](https://img-src.io/settings)
-3. Click **Create API Key**
-4. Enter a name for your key
-5. Choose the scopes (permissions)
-6. Optionally set an expiration
-7. Copy the key immediately
+3. In the **API Keys** section, click **Create**
+4. Enter a key name (1-100 characters)
+5. Click **Create Key**
+6. Copy the key immediately
 
 <Warning>
   The full API key is only shown once. If you lose it, you'll need to create a new one.
 </Warning>
+
+Keys you create in the dashboard have both `read` and `write` scopes and never expire. On the Free plan, the dashboard allows up to 2 keys. The maximum for any account is 10 keys.
 
 ## API Key Format
 
@@ -30,8 +31,8 @@ imgsrc_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0u1V2w3X4
 ```
 
 - Prefix: `imgsrc_` (always)
-- Length: 56 characters total
-- Characters: alphanumeric
+- Length: 55 characters total (`imgsrc_` plus 48 random characters)
+- Characters: alphanumeric (base62)
 
 ## Using Your API Key
 
@@ -45,13 +46,17 @@ curl https://api.img-src.io/api/v1/images \
 ```
 
 ```typescript TypeScript
-const client = new ImgSrc({
-  apiKey: 'imgsrc_YOUR_API_KEY'
+import { Imgsrc } from "@img-src/sdk";
+
+const client = new Imgsrc({
+  bearerAuth: "imgsrc_YOUR_API_KEY",
 });
 ```
 
 ```python Python
-client = ImgSrc(api_key="imgsrc_YOUR_API_KEY")
+from img_src import Imgsrc
+
+client = Imgsrc(bearer_auth="imgsrc_YOUR_API_KEY")
 ```
 
 ```go Go
@@ -59,60 +64,37 @@ s := sdkgo.New(sdkgo.WithSecurity("imgsrc_YOUR_API_KEY"))
 ```
 
 ```rust Rust
-let client = Client::new("imgsrc_YOUR_API_KEY");
+use img_src::apis::configuration::Configuration;
+
+let mut config = Configuration::new();
+config.bearer_access_token = Some("imgsrc_YOUR_API_KEY".to_string());
 ```
 
 </CodeGroup>
 
 ## Scopes
 
-API keys can have different permission scopes:
+The API checks two scopes on each request.
 
 | Scope | Permissions |
 |-------|-------------|
-| `read` | List images, get metadata, view settings |
-| `write` | Upload images, delete images, update settings |
+| `read` | Make `GET` requests to list, search for, or retrieve images and to view settings, presets, and usage. You can also create a signed URL. |
+| `write` | Make requests that change data. You can upload and delete images, change their visibility, and update settings and presets. |
 
-By default, new keys have both `read` and `write` scopes.
+Keys you create in the dashboard have both scopes. If your key lacks the required scope, the API returns `403`.
 
-### Creating a Read-Only Key
+### Session-Only Operations
 
-For applications that only need to list or display images:
+The following operations require a signed-in dashboard session. If you use an API key, the API returns `403` regardless of the key's scopes.
 
-```bash
-curl -X POST https://api.img-src.io/api/v1/settings/api-keys \
-  -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Read-only analytics",
-    "scopes": ["read"]
-  }'
-```
-
-## Key Expiration
-
-Set an expiration for temporary access:
-
-```bash
-curl -X POST https://api.img-src.io/api/v1/settings/api-keys \
-  -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Temporary CI key",
-    "expires_in_days": 30
-  }'
-```
-
-Maximum expiration is 365 days. Keys without expiration never expire.
+- Creating, listing, and deleting API keys
+- Managing passkeys
+- Deleting your account (`DELETE /api/v1/account`)
+- Starting subscription checkout, accessing the subscription portal, and cancelling or resuming a subscription
 
 ## Revoking Keys
 
-Delete a key to immediately revoke access:
-
-```bash
-curl -X DELETE https://api.img-src.io/api/v1/settings/api-keys/{key_id} \
-  -H "Authorization: Bearer imgsrc_YOUR_API_KEY"
-```
+To revoke a key, go to **API Keys** in [Settings](https://img-src.io/settings). Click the delete icon next to the key, then click **Delete** to confirm. The API returns `401` for subsequent requests that use the key.
 
 ## Security Best Practices
 
@@ -138,14 +120,14 @@ curl -X DELETE https://api.img-src.io/api/v1/settings/api-keys/{key_id} \
 
     ```typescript
     // TypeScript/JavaScript
-    const client = new ImgSrc({
-      apiKey: process.env.IMGSRC_API_KEY
+    const client = new Imgsrc({
+      bearerAuth: process.env["IMGSRC_API_KEY"],
     });
     ```
 
     ```python
     # Python
-    client = ImgSrc(api_key=os.environ["IMGSRC_API_KEY"])
+    client = Imgsrc(bearer_auth=os.environ["IMGSRC_API_KEY"])
     ```
 
     ```go
@@ -154,8 +136,9 @@ curl -X DELETE https://api.img-src.io/api/v1/settings/api-keys/{key_id} \
     ```
 
     ```rust
-    // Rust - from_env() reads IMGSRC_API_KEY automatically
-    let client = Client::from_env()?;
+    // Rust
+    let mut config = Configuration::new();
+    config.bearer_access_token = Some(std::env::var("IMGSRC_API_KEY")?);
     ```
   </Accordion>
 
@@ -163,21 +146,16 @@ curl -X DELETE https://api.img-src.io/api/v1/settings/api-keys/{key_id} \
     Create new keys periodically and delete old ones. This limits the impact if a key is compromised.
   </Accordion>
 
-  <Accordion title="Use minimal scopes">
-    Only grant the permissions each key needs. A key for displaying images only needs `read` scope.
+  <Accordion title="Use a separate key per application">
+    Create a separate key for each app or integration. If a key leaks, you can delete it without affecting the others.
   </Accordion>
 
-  <Accordion title="Set expiration for temporary access">
-    For CI/CD, contractors, or temporary integrations, always set an expiration date.
+  <Accordion title="Delete temporary keys">
+    Keys you create in the dashboard never expire. Delete a key when the CI/CD job, contractor, or temporary integration no longer needs it.
   </Accordion>
 
   <Accordion title="Monitor key usage">
-    Check `last_used_at` and `total_requests` to detect unauthorized usage:
-
-    ```bash
-    curl https://api.img-src.io/api/v1/settings/api-keys \
-      -H "Authorization: Bearer imgsrc_YOUR_API_KEY"
-    ```
+    In **API Keys** under [Settings](https://img-src.io/settings), review each key's request count and last use to spot unexpected activity.
   </Accordion>
 </AccordionGroup>
 
@@ -192,21 +170,25 @@ Images served via CDN URLs don't require authentication:
 
 ### Private Images (Pro)
 
-Pro users can create private images that require signed URLs:
+You can serve private images only through signed URLs. To make an image private, upload it with `visibility=private` or update an existing image with `PATCH /api/v1/images/{id}/visibility`. Both operations require the Pro plan.
+
+Use the image's 16-character ID to create a signed URL. You can set `expires_in_seconds` to a value from 60 to 604800 (7 days). The default is 3600.
 
 ```bash
 # Create a signed URL (expires in 1 hour)
-curl -X POST https://api.img-src.io/api/v1/images/img_abc123/signed-url \
+curl -X POST https://api.img-src.io/api/v1/images/abcdef1234567890/signed-url \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"expires_in": 3600}'
+  -d '{"expires_in_seconds": 3600}'
 ```
 
 Response:
 
 ```json
 {
-  "signed_url": "https://img-src.io/i/username/photo.jpg?sig=abc123&exp=1704070800"
+  "signed_url": "https://img-src.io/i/username/photo.jpg?sig=<64 hex characters>",
+  "expires_at": 1704070800,
+  "expires_in_seconds": 3600
 }
 ```
 
@@ -216,21 +198,29 @@ See [API Reference](/api-reference/images/signed-url) for details.
 
 ### 401 Unauthorized
 
+The request is missing the `Authorization` header.
+
 ```json
 {
   "error": {
     "code": "UNAUTHORIZED",
-    "message": "Invalid or missing API key",
+    "message": "Authentication required. Provide Authorization: Bearer <token> header.",
     "status": 401
   }
 }
 ```
 
-**Causes:**
-- Missing `Authorization` header
-- Invalid API key format
-- Expired API key
-- Deleted API key
+The API key is invalid, expired, or deleted.
+
+```json
+{
+  "error": {
+    "code": "UNAUTHORIZED",
+    "message": "Authentication failed",
+    "status": 401
+  }
+}
+```
 
 ### 403 Forbidden
 
@@ -238,19 +228,21 @@ See [API Reference](/api-reference/images/signed-url) for details.
 {
   "error": {
     "code": "FORBIDDEN",
-    "message": "Insufficient permissions",
+    "message": "API key missing required scope: write",
     "status": 403
   }
 }
 ```
 
 **Causes:**
-- Key doesn't have required scope
-- Attempting to access another user's resources
+- The key doesn't have the required scope
+- The operation requires a dashboard session (see [Session-Only Operations](#session-only-operations)). In this case, the error message is `This operation requires a session (not an API key)`.
+
+If you request another user's image, the API returns `404 Not Found` instead of `403`.
 
 ## Rate Limiting
 
-API keys are rate limited based on your plan:
+Your plan determines your account's rate limit. All API keys and dashboard sessions on your account share that limit. For unauthenticated requests, the limit applies per IP address.
 
 | Plan | Requests/Minute |
 |------|-----------------|
@@ -265,14 +257,15 @@ X-RateLimit-Remaining: 95
 X-RateLimit-Reset: 1704067260
 ```
 
-When rate limited (429):
+If you exceed the rate limit, the 429 response includes a `Retry-After` header that tells you how many seconds to wait. In the response body, `retry_after` is the Unix timestamp when the limit resets.
 
 ```json
 {
   "error": {
-    "code": "RATE_LIMITED",
-    "message": "Too many requests",
-    "status": 429
+    "code": "RATE_LIMIT_EXCEEDED",
+    "message": "Too many requests. Please try again later.",
+    "status": 429,
+    "retry_after": 1704067260
   }
 }
 ```

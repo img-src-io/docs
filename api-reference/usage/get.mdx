@@ -14,44 +14,65 @@ curl https://api.img-src.io/api/v1/usage \
 <ResponseExample>
 ```json 200 OK
 {
-  "usage": {
-    "transformations": {
-      "used": 750,
-      "limit": 1000,
-      "percentage": 75
-    },
-    "storage": {
-      "used_bytes": 104857600,
-      "limit_bytes": 1073741824,
-      "percentage": 10
-    },
-    "bandwidth": {
-      "used_bytes": 5368709120,
-      "limit_bytes": 10737418240,
-      "percentage": 50
-    }
+  "plan": "free",
+  "plan_name": "Free Plan",
+  "plan_status": "active",
+  "subscription_ends_at": null,
+  "plan_limits": {
+    "max_uploads_per_month": 100,
+    "max_storage_bytes": 10737418240,
+    "max_bandwidth_per_month": 1073741824,
+    "max_api_requests_per_month": 1000,
+    "max_transformations_per_month": 1000
   },
-  "billing_period": {
-    "start": 1704067200,
-    "end": 1706745600
+  "total_images": 150,
+  "storage_used_bytes": 104857600,
+  "storage_used_mb": 100,
+  "storage_used_gb": 0.09765625,
+  "current_period": {
+    "period": "2025-01",
+    "period_start": 1736467200,
+    "period_end": 1739145600,
+    "uploads": 42,
+    "bandwidth_bytes": 0,
+    "api_requests": 320,
+    "transformations": 750
   },
-  "plan": "free"
+  "credits": {
+    "storage_bytes": 0,
+    "api_requests": 0,
+    "transformations": 0
+  }
 }
 ```
 </ResponseExample>
 
-## Usage Metrics
+## Response Fields
 
-| Metric | Description |
-|--------|-------------|
-| `transformations` | Number of image transformations this period |
-| `storage` | Total storage used across all images |
-| `bandwidth` | CDN bandwidth consumed this period |
+| Field | Description |
+|-------|-------------|
+| `plan` | `free` or `pro` |
+| `plan_status` | `active`, `cancelled`, `expired` or `none` |
+| `subscription_ends_at` | Unix timestamp for the end of a cancelled subscription, or `null` otherwise |
+| `plan_limits` | Your plan's limits. A value of `null` means unlimited. |
+| `total_images` | Number of images you currently have |
+| `storage_used_bytes` | Storage used by all your images, also reported as `storage_used_mb` and `storage_used_gb` |
+| `current_period` | Usage in the current billing period. `period_start` and `period_end` are Unix timestamps. |
+| `credits` | Legacy balance from add-on packs, which are no longer sold |
+
+In `current_period`, `api_requests` counts requests made with an API key and excludes dashboard requests. The value of `bandwidth_bytes` is always `0` because img-src does not yet track bandwidth.
+
+## Billing Period
+
+Billing periods do not follow calendar months. Days are counted in UTC. On the Free plan, each period starts on the day of the month you signed up. On the Pro plan, it starts on the day of the month your subscription began. The `period` field shows the year and month the current period began.
 
 ## Plan Limits
 
 | Metric | Free | Pro |
 |--------|------|-----|
-| Transformations | 1,000/month | 10,000/month |
 | Storage | 10 GB | 50 GB |
-| Bandwidth | Unlimited | Unlimited |
+| Uploads | 100 per period | Unlimited |
+| Transformations | 1,000 per period | 10,000 per period |
+| API requests | 1,000 per period | 10,000 per period |
+
+If an upload would exceed your upload or storage limit, the API returns `429 LIMIT_EXCEEDED`. Although `plan_limits` includes `max_bandwidth_per_month`, img-src neither tracks nor limits bandwidth.

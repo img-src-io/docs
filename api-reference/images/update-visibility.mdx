@@ -1,0 +1,36 @@
+---
+title: Update Image Visibility
+api: PATCH /api/v1/images/{id}/visibility
+description: Make an image public on any plan or private on the Pro plan
+---
+
+<Info>
+  You can make an image public on any plan. To make an image private, you need the Pro plan. On the Free plan, requests to make an image private return `403 FORBIDDEN`.
+</Info>
+
+Public images are available at their CDN URLs. You can serve a private image only through a [signed URL](/api-reference/images/signed-url).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `visibility` | string | `public` or `private` (required) |
+
+<RequestExample>
+```bash cURL
+curl -X PATCH https://api.img-src.io/api/v1/images/a1b2c3d4e5f67890/visibility \
+  -H "Authorization: Bearer imgsrc_YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"visibility": "private"}'
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 OK
+{
+  "id": "a1b2c3d4e5f67890",
+  "visibility": "private",
+  "message": "Visibility updated to private"
+}
+```
+</ResponseExample>
+
+If the image already has the requested visibility, the API still returns `200` with the message `Image is already private` (or `public`).

@@ -4,9 +4,11 @@ api: DELETE /api/v1/images/{id}
 description: Delete an image by ID
 ---
 
+Deletes the image and all its paths. To remove a single path, use [Delete Image by Path](/api-reference/images/delete-by-path).
+
 <RequestExample>
 ```bash cURL
-curl -X DELETE https://api.img-src.io/api/v1/images/img_abc123 \
+curl -X DELETE https://api.img-src.io/api/v1/images/a1b2c3d4e5f67890 \
   -H "Authorization: Bearer imgsrc_YOUR_API_KEY"
 ```
 </RequestExample>
@@ -15,7 +17,9 @@ curl -X DELETE https://api.img-src.io/api/v1/images/img_abc123 \
 ```json 200 OK
 {
   "success": true,
-  "message": "Image deleted"
+  "message": "Image deleted",
+  "deleted_paths": ["photos/photo.jpg"],
+  "deleted_at": "2025-01-21T12:00:00.000Z"
 }
 ```
 </ResponseExample>

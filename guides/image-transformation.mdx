@@ -5,7 +5,7 @@ description: "Learn how to transform images with URL parameters"
 
 # Image Transformation
 
-img-src provides powerful on-demand image transformation through URL parameters. Images are transformed at the edge and cached for optimal performance.
+Use URL parameters to transform images on demand. The CDN transforms and caches images at the edge, then serves repeat requests from the cache.
 
 ## Basic URL Structure
 
@@ -19,6 +19,8 @@ Or using the secondary CDN domain:
 https://cdn.img-src.io/{username}/{path}?{parameters}
 ```
 
+Both domains accept the same parameters. The path must end in an image file extension (see [Output Format](#output-format)). Otherwise, the CDN returns 404.
+
 ## Transformation Parameters
 
 ### Quick Reference
@@ -27,28 +29,37 @@ https://cdn.img-src.io/{username}/{path}?{parameters}
 
 | Parameter | Description | Values | Example |
 |-----------|-------------|--------|---------|
-| `w` | Width in pixels | 1-10000 | `?w=800` |
-| `h` | Height in pixels | 1-10000 | `?h=600` |
-| `fit` | Fit mode | `cover`, `contain`, `fill`, `scale-down` | `?fit=cover` |
-| `aspect` | Aspect ratio | `original`, `1:1`, `4:3`, `16:9`, `3:2`, `21:9` | `?aspect=16:9` |
+| `w` | Width in pixels (alias: `width`) | 1-8192 | `?w=800` |
+| `h` | Height in pixels (alias: `height`) | 1-8192 | `?h=600` |
+| `fit` | Fit mode | `contain` (default), `cover`, `fill`, `scale-down` | `?fit=cover` |
+| `ar` | Aspect ratio | `W:H` integers, e.g. `1:1`, `16:9` | `?ar=16:9` |
+| `gravity` | Crop anchor for `ar` | `center`, `north`, `south`, `east`, `west`, `ne`, `nw`, `se`, `sw` | `?gravity=north` |
+| `dpr` | Device pixel ratio | `1`, `2`, `3` | `?dpr=2` |
+| `trim` | Remove a uniform border | `true` | `?trim=true` |
+| `pad` | Add a border in pixels | 0-1000 | `?pad=20` |
+| `bg` | Background color for `pad` and `ar` | 6-digit hex, no `#` | `?bg=ffffff` |
 
-#### Quality & Display
+#### Quality & Format
 
 | Parameter | Description | Values | Example |
 |-----------|-------------|--------|---------|
-| `q` | Quality (compression) | 1-100 (default: 80) | `?q=85` |
-| `dpr` | Device pixel ratio (Retina) | 1, 1.5, 2, 3 | `?dpr=2` |
-| `crop` | Crop position | `center`, `top`, `bottom`, `left`, `right`, `attention`, `entropy` | `?crop=attention` |
-| `grayscale` | Convert to grayscale | `true`, `false` | `?grayscale=true` |
+| `q` | Quality (alias: `quality`) | 1-100 (default: 80) | `?q=85` |
+| `auto` | Choose the output format based on the browser's `Accept` header | `format` | `?auto=format` |
+| `strip` | Remove EXIF, XMP, and IPTC metadata | `true` | `?strip=true` |
+| `lqip` | Low-quality placeholder | `true` | `?lqip=true` |
 
 #### Effects & Transform
 
 | Parameter | Description | Values | Example |
 |-----------|-------------|--------|---------|
-| `blur` | Gaussian blur | 0-100 | `?blur=10` |
-| `sharpen` | Sharpen intensity | 0-100 | `?sharpen=15` |
-| `rotate` | Rotation angle | 0, 90, 180, 270, `auto` | `?rotate=90` |
-| `flip` | Flip/mirror | `h`, `v`, `both` | `?flip=h` |
+| `blur` | Gaussian blur (sigma) | 0.3-10 | `?blur=5` |
+| `sharpen` | Sharpening strength (sigma) | 0.1-10 | `?sharpen=1` |
+| `rotate` | Rotate clockwise | `90`, `180`, `270` | `?rotate=90` |
+| `flip` | Mirror the image | `h`, `v` | `?flip=h` |
+| `grayscale` | Convert to grayscale | `true` | `?grayscale=true` |
+| `brightness` | Brightness | 0.5-2.0 (1 = unchanged) | `?brightness=1.2` |
+| `contrast` | Contrast | 0.5-2.0 (1 = unchanged) | `?contrast=1.1` |
+| `saturation` | Color saturation | 0-2.0 (0 = grayscale, 1 = unchanged) | `?saturation=1.3` |
 
 #### Presets (Pro)
 
@@ -56,18 +67,29 @@ https://cdn.img-src.io/{username}/{path}?{parameters}
 |-----------|-------------|--------|---------|
 | `p:name` | Apply preset | Preset name | `?p:thumbnail` |
 
+### Invalid Values
+
+The CDN ignores unknown parameters and out-of-range values without returning an error. For example, if you use `w=9000` or `blur=50`, the CDN still applies the other parameters in the URL. If a parameter has no effect, check its range above.
+
+The CDN returns `400 Bad Request` in the following cases.
+
+- `pad` greater than 1000
+- `ar` with either side set to zero or a ratio more extreme than 1000:1
+- Source images larger than 100 megapixels
+- [Signed URLs](/api-reference/images/signed-url) with an unknown parameter or with `w` or `h` above 4096
+
 ### Width & Height
 
 Resize images by specifying width (`w`) and/or height (`h`) in pixels:
 
 ```html
-<!-- Width only (height auto-calculated) -->
+<!-- Width only (height follows the aspect ratio) -->
 <img src="https://img-src.io/i/john/photo.jpg?w=800" />
 
-<!-- Height only (width auto-calculated) -->
+<!-- Height only (width follows the aspect ratio) -->
 <img src="https://img-src.io/i/john/photo.jpg?h=600" />
 
-<!-- Both dimensions -->
+<!-- Both dimensions: fits within 800x600 (default fit=contain) -->
 <img src="https://img-src.io/i/john/photo.jpg?w=800&h=600" />
 ```
 
@@ -77,17 +99,17 @@ Control how the image fits within the specified dimensions:
 
 | Mode | Description |
 |------|-------------|
-| `cover` | Fill dimensions, cropping if needed (default) |
-| `contain` | Fit within dimensions, preserving aspect ratio |
-| `fill` | Stretch to fill dimensions exactly |
-| `scale-down` | Like contain, but never upscale |
+| `contain` | Fit the image within the requested dimensions and preserve its aspect ratio (default). The CDN adds no padding, so one dimension may be smaller than requested. |
+| `cover` | Use a centered crop to fill the requested dimensions exactly |
+| `fill` | Stretch the image to the exact dimensions without preserving its aspect ratio |
+| `scale-down` | Fit the image as with `contain`, but never enlarge a smaller image |
 
 ```html
-<!-- Cover: fills 200x200, crops excess -->
+<!-- Cover: exactly 200x200, center-cropped -->
 <img src="https://img-src.io/i/john/photo.jpg?w=200&h=200&fit=cover" />
 
-<!-- Contain: fits within 200x200, may have letterboxing -->
-<img src="https://img-src.io/i/john/photo.jpg?w=200&h=200&fit=contain" />
+<!-- Contain (default): a 4:3 image becomes 200x150 -->
+<img src="https://img-src.io/i/john/photo.jpg?w=200&h=200" />
 
 <!-- Scale-down: never enlarges small images -->
 <img src="https://img-src.io/i/john/photo.jpg?w=2000&fit=scale-down" />
@@ -98,6 +120,10 @@ Control how the image fits within the specified dimensions:
   |----------------|-------|---------|------|
   | 400x300 | Cropped to 200x200 | 200x150 | Stretched to 200x200 |
 </Accordion>
+
+<Tip>
+  For a square thumbnail, set the width and height to the same value and use `fit=cover`, as in `?w=400&h=400&fit=cover`. Without `fit=cover`, the default `contain` mode preserves the original aspect ratio.
+</Tip>
 
 ### Quality
 
@@ -111,17 +137,18 @@ Adjust compression quality (1-100, default: 80):
 <img src="https://img-src.io/i/john/thumb.jpg?w=100&q=60" />
 ```
 
+`q` controls the quality of WebP, AVIF, JPEG, and JXL output. PNG output is always lossless, so `q` has no effect on it.
+
 <Tip>
   Quality 80-85 provides a good balance between file size and visual quality for most use cases.
 </Tip>
 
 ### Output Format
 
-The output format is determined by the file extension in the URL. You can serve the original format without conversion, or convert to a different format.
+The file extension in the URL determines the output format.
 
 | Format | Extension | Best For |
 |--------|-----------|----------|
-| **Original** | (same as uploaded) | No conversion, fastest delivery |
 | **WebP** | `.webp` | General use, best compression |
 | **AVIF** | `.avif` | Maximum compression |
 | **JXL** <Tooltip tip="Very limited browser support (~12%). Only Safari 17+ partial support. Chrome, Firefox, Edge do not display JXL by default. Use with WebP/JPEG fallback." cta="Check browser support" href="https://caniuse.com/jpegxl">(?)</Tooltip> | `.jxl` | Next-gen compression |
@@ -129,8 +156,8 @@ The output format is determined by the file extension in the URL. You can serve 
 | **PNG** | `.png` | Transparency, lossless |
 
 ```html
-<!-- Serve original format (uploaded as photo.jpg) -->
-<img src="https://img-src.io/i/john/photo.jpg?w=800" />
+<!-- Original file, unchanged (uploaded as photo.jpg, no parameters) -->
+<img src="https://img-src.io/i/john/photo.jpg" />
 
 <!-- Convert to WebP -->
 <img src="https://img-src.io/i/john/photo.webp?w=800" />
@@ -139,104 +166,122 @@ The output format is determined by the file extension in the URL. You can serve 
 <img src="https://img-src.io/i/john/photo.avif?w=800" />
 ```
 
+The CDN returns the original file unchanged only when the URL's extension matches the uploaded file's format and the URL has no parameters. The CDN re-encodes the image if you add any parameter.
+
+The URL can also end in `.gif`, `.bmp`, `.tiff`, `.ico`, `.svg`, `.qoi`, `.hdr`, `.exr`, `.dds`, or `.tga`. If the extension matches the uploaded file's format and the URL has no parameters, the CDN returns the original file. With parameters, the CDN returns WebP. HEIC/HEIF uploads have no HEIC URL. Request them as `.webp`, `.avif`, `.jpg`, `.png`, or `.jxl`.
+
+There is no `format` query parameter. Use `auto=format` to override the file extension and select a format based on the browser's `Accept` header. The CDN prefers AVIF, then WebP, then JPEG.
+
+```html
+<img src="https://img-src.io/i/john/photo.jpg?w=800&auto=format" />
+```
+
 <Warning>
   **AVIF Limitations:**
-  - Maximum resolution: 8 megapixels (~3500×2300)
+  - Maximum resolution: 8 megapixels (~3464×2309)
   - Maximum dimension: 4000px on either side
   - Larger images are automatically scaled down before AVIF encoding
 </Warning>
 
 ### Aspect Ratio
 
-Constrain the output to a specific aspect ratio:
+Set `ar` to two integers in the form `W:H` to specify the output aspect ratio. The result depends on whether you also set `w` or `h`.
+
+| Combination | Result |
+|-------------|--------|
+| `ar` only | Reshapes the full-size image. By default, `fit=cover` crops the image at the `gravity` position. With `fit=contain`, the CDN adds padding in the `bg` color to match the ratio. With `fit=fill`, it stretches the image. |
+| `ar` with `w` or `h` | Calculates the missing dimension from the ratio. Use `fit=cover` to crop the image to that ratio. The default `contain` mode preserves the original aspect ratio. |
+| `ar` with both `w` and `h` | `ar` is ignored. |
 
 ```html
-<!-- Square crop -->
-<img src="https://img-src.io/i/john/photo.jpg?w=400&aspect=1:1&fit=cover" />
+<!-- Square crop at full size, anchored to the top -->
+<img src="https://img-src.io/i/john/photo.jpg?ar=1:1&gravity=north" />
 
-<!-- Widescreen -->
-<img src="https://img-src.io/i/john/photo.jpg?w=1200&aspect=16:9&fit=cover" />
+<!-- 1200x675 widescreen banner -->
+<img src="https://img-src.io/i/john/photo.jpg?w=1200&ar=16:9&fit=cover" />
+
+<!-- Pad to a square on a white background, without cropping -->
+<img src="https://img-src.io/i/john/product.jpg?ar=1:1&fit=contain&bg=ffffff" />
 ```
 
-Available values: `original`, `1:1`, `4:3`, `16:9`, `3:2`, `21:9`
+### Gravity
+
+`gravity` determines which part of the image to keep when `ar` crops it. It applies only when you use `ar` without either `w` or `h`. If you set `w`, `h`, and `fit=cover`, the crop is always centered.
+
+| Value | Position |
+|-------|----------|
+| `center` | Center (default) |
+| `north`, `south`, `east`, `west` | Top, bottom, right, left edge |
+| `ne`, `nw`, `se`, `sw` | Corners |
 
 ### DPR (Device Pixel Ratio)
 
-Serve higher resolution images for Retina displays:
+To serve higher-resolution images on Retina displays, use `dpr`. It multiplies `w` and `h` up to a maximum of 8192. It has no effect if you omit both dimensions.
 
 ```html
-<!-- 2x for Retina displays (outputs 800px image for 400px display size) -->
+<!-- 2x for Retina displays (outputs an 800px image for a 400px display size) -->
 <img src="https://img-src.io/i/john/photo.jpg?w=400&dpr=2" />
 ```
 
-Available values: `1`, `1.5`, `2`, `3`
-
-### Crop Position
-
-Control where the crop occurs when using `fit=cover`:
-
-```html
-<!-- Focus on faces/objects automatically -->
-<img src="https://img-src.io/i/john/portrait.jpg?w=200&h=200&fit=cover&crop=attention" />
-
-<!-- Crop from the top -->
-<img src="https://img-src.io/i/john/photo.jpg?w=800&h=400&fit=cover&crop=top" />
-```
-
-| Value | Description |
-|-------|-------------|
-| `center` | Center of the image (default) |
-| `top`, `bottom`, `left`, `right` | Edge positions |
-| `top-left`, `top-right`, `bottom-left`, `bottom-right` | Corner positions |
-| `attention` | Auto-detect important area (faces, objects) |
-| `entropy` | Area with highest visual complexity |
+You can use `1`, `2`, or `3`. The CDN rounds fractional values down, so `1.5` has the same effect as `1`.
 
 ### Grayscale
 
-Convert images to black and white:
+Convert an image to grayscale.
 
 ```html
 <img src="https://img-src.io/i/john/photo.jpg?w=800&grayscale=true" />
 ```
 
+Only the exact value `true` enables grayscale.
+
+### Brightness, Contrast & Saturation
+
+```html
+<!-- Slightly brighter -->
+<img src="https://img-src.io/i/john/photo.jpg?w=800&brightness=1.2" />
+
+<!-- More contrast and stronger colors -->
+<img src="https://img-src.io/i/john/photo.jpg?w=800&contrast=1.1&saturation=1.3" />
+```
+
+A value of `1` leaves the image unchanged. The valid range for `brightness` and `contrast` is 0.5-2.0. For `saturation`, the range is 0-2.0, and `0` removes all color.
+
 ### Blur
 
-Apply Gaussian blur (0-100):
+To apply Gaussian blur, set the blur strength (sigma) to a value from 0.3 to 10.
 
 ```html
 <!-- Light blur for background -->
-<img src="https://img-src.io/i/john/bg.jpg?w=1920&blur=10" />
+<img src="https://img-src.io/i/john/bg.jpg?w=1920&blur=3" />
 
 <!-- Heavy blur for privacy -->
-<img src="https://img-src.io/i/john/photo.jpg?w=800&blur=50" />
+<img src="https://img-src.io/i/john/photo.jpg?w=800&blur=10" />
 ```
 
 ### Sharpen
 
-Increase image sharpness (0-100):
+To sharpen an image, set the sharpening strength (sigma) to a value from 0.1 to 10.
 
 ```html
 <!-- Subtle sharpening for product images -->
-<img src="https://img-src.io/i/john/product.jpg?w=800&sharpen=15" />
+<img src="https://img-src.io/i/john/product.jpg?w=800&sharpen=1" />
 ```
 
 <Tip>
-  Use sharpen values between 10-30 for subtle enhancement. Higher values may introduce artifacts.
+  Values between 0.5 and 2 work well for most images. Higher values may introduce artifacts.
 </Tip>
 
 ### Rotate
 
-Rotate the image:
+Rotate the image clockwise.
 
 ```html
 <!-- Rotate 90 degrees clockwise -->
 <img src="https://img-src.io/i/john/photo.jpg?rotate=90" />
-
-<!-- Auto-rotate based on EXIF data -->
-<img src="https://img-src.io/i/john/photo.jpg?rotate=auto" />
 ```
 
-Available values: `0`, `90`, `180`, `270`, `auto`
+You can use `90`, `180`, or `270`. Before applying any transformations, the CDN rotates each image according to its EXIF orientation. This keeps phone photos upright without an explicit rotation parameter.
 
 ### Flip
 
@@ -248,9 +293,36 @@ Mirror the image horizontally or vertically:
 
 <!-- Vertical flip -->
 <img src="https://img-src.io/i/john/photo.jpg?flip=v" />
+```
 
-<!-- Both -->
-<img src="https://img-src.io/i/john/photo.jpg?flip=both" />
+To flip the image both horizontally and vertically, use `rotate=180`.
+
+### Trim, Padding & Background
+
+```html
+<!-- Remove a solid-color border -->
+<img src="https://img-src.io/i/john/logo.png?trim=true" />
+
+<!-- Add a 20px white border on every side -->
+<img src="https://img-src.io/i/john/product.jpg?w=800&pad=20&bg=ffffff" />
+```
+
+The CDN applies `trim` before resizing and `pad` after all other operations. Padding increases both the width and height by twice the padding value. The default `bg` color is `ffffff` (white).
+
+### Metadata
+
+Transformed images retain the original EXIF, XMP, and IPTC metadata, including GPS location if present. Add `strip=true` to remove this metadata.
+
+```html
+<img src="https://img-src.io/i/john/photo.jpg?w=800&strip=true" />
+```
+
+### LQIP (Low-Quality Image Placeholder)
+
+`lqip=true` returns a blurred, 32px-wide placeholder you can display while the full image loads. The output format, `q`, and `strip` still apply. The CDN skips all other operations.
+
+```html
+<img src="https://img-src.io/i/john/photo.webp?lqip=true" />
 ```
 
 ## Combining Parameters
@@ -267,6 +339,8 @@ To convert format, change the file extension:
 <img src="https://img-src.io/i/john/photo.webp?w=800&h=600&fit=cover&q=85" />
 ```
 
+The CDN applies operations in a fixed order regardless of where the parameters appear in the URL. It starts with EXIF orientation, then applies `lqip`, `trim`, `ar`, resize, `rotate`, `flip`, `grayscale`, `brightness`, `contrast`, `saturation`, `blur`, `sharpen`, and `pad`.
+
 ## Using Presets (Pro)
 
 Pro users can save transformation configurations as presets:
@@ -278,6 +352,8 @@ Pro users can save transformation configurations as presets:
 <!-- Preset with override -->
 <img src="https://img-src.io/i/john/photo.jpg?p:thumbnail&q=90" />
 ```
+
+URL parameters override the preset's values. A preset's `format` setting overrides the file extension in the URL. Only `auto=format` takes precedence over that setting.
 
 See [Presets Guide](/guides/presets) for setup instructions.
 
@@ -307,29 +383,28 @@ img-src accepts these input formats:
 - **Modern**: HEIC/HEIF, AVIF, JXL
 - **Specialized**: TGA, PNM, QOI, HDR, EXR
 
+Uploads are limited to 5 MB per file.
+
 ## Caching
 
 Transformed images are cached at the edge:
 
 - **First request**: Image is fetched, transformed, and cached
 - **Subsequent requests**: Served directly from cache
-- **Cache duration**: 30 days (configurable)
+- **Cache duration**: 1 year
 
-Cache is automatically invalidated when:
-- The original image is updated
-- The image is deleted
-- You call the purge API endpoint
+If you upload an image to an existing path, the API returns `409 Conflict`. This ensures that a URL always refers to the same original image. For preset URLs, the CDN caches images based on the preset's resolved parameters. When you change those parameters, new requests that use the preset return the updated image.
 
 ### Cache Headers
 
 Responses include standard cache headers:
 
 ```
-Cache-Control: public, max-age=2592000
+Cache-Control: public, max-age=31536000, immutable
 ETag: "abc123..."
 ```
 
-Use `If-None-Match` header with the ETag for conditional requests.
+For conditional requests, set the `If-None-Match` header to the ETag. The CDN caches responses to signed URL requests for at most one hour and never past the URL's expiration.
 
 ## Best Practices
 
@@ -342,11 +417,15 @@ Use `If-None-Match` header with the ETag for conditional requests.
   </Accordion>
 
   <Accordion title="Let the browser choose format">
-    Use the file extension in your URL to specify the output format (e.g., `.webp`, `.avif`). img-src will convert your image to that format automatically.
+    Add `auto=format` to serve AVIF or WebP to browsers that support them and JPEG to other browsers. To request a specific format, use its file extension, such as `.webp` or `.avif`.
   </Accordion>
 
   <Accordion title="Use fit=scale-down for unknown sizes">
     Prevents small images from being upscaled and looking blurry.
+  </Accordion>
+
+  <Accordion title="Strip metadata from user photos">
+    When you serve photos taken by your users, add `strip=true` to avoid publishing their location and camera details.
   </Accordion>
 
   <Accordion title="Create presets for common sizes">

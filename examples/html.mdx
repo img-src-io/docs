@@ -249,7 +249,7 @@ async function upload() {
 
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('path', 'uploads/' + file.name);
+  formData.append('path', 'uploads'); // folder; the file name is appended
 
   try {
     // Upload through your backend proxy
@@ -262,7 +262,8 @@ async function upload() {
 
     // Show the uploaded image
     const preview = document.getElementById('preview');
-    preview.src = result.url + '?w=400';
+    // result.url is a relative path; available_formats holds full CDN URLs
+    preview.src = result.available_formats.webp + '?w=400';
     preview.style.display = 'block';
   } catch (error) {
     alert('Upload failed: ' + error.message);

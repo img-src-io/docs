@@ -192,48 +192,59 @@ function ProductCard({ product }) {
 
 ## Upload Component
 
-Create an upload component with progress tracking:
+Because `fetch` does not report upload progress, this component uses `XMLHttpRequest` to track it.
 
 ```tsx
 import { useState, useCallback } from 'react';
 
 interface UploadResult {
   id: string;
-  url: string;
+  url: string; // relative path, e.g. "/john/uploads/photo.jpg"
+  available_formats: {
+    webp: string; // full CDN URL, e.g. "https://img-src.io/i/john/uploads/photo.webp"
+    avif: string;
+    jpeg: string;
+    png: string;
+    jxl: string;
+  };
 }
 
 function ImageUpload({ onUpload }: { onUpload: (result: UploadResult) => void }) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [uploaded, setUploaded] = useState<UploadResult | null>(null);
 
-  const handleUpload = useCallback(async (file: File) => {
+  const handleUpload = useCallback((file: File) => {
     setUploading(true);
     setProgress(0);
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('path', `uploads/${file.name}`);
+    // Target folder; the file name is appended (uploads/photo.jpg)
+    formData.append('path', 'uploads');
 
-    try {
-      // Upload through your backend proxy
-      const response = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Upload failed');
-      }
-
-      const result = await response.json();
-      onUpload(result);
-    } catch (error) {
-      console.error('Upload error:', error);
-      // Handle error (show toast, etc.)
-    } finally {
+    // Upload through your backend proxy
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
       setUploading(false);
-    }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const result: UploadResult = JSON.parse(xhr.responseText);
+        setUploaded(result);
+        onUpload(result);
+      } else {
+        console.error('Upload failed:', xhr.status, xhr.responseText);
+        // Handle error (show toast, etc.)
+      }
+    };
+    xhr.onerror = () => {
+      setUploading(false);
+      console.error('Upload error: network failure');
+    };
+    xhr.send(formData);
   }, [onUpload]);
 
   return (
@@ -245,6 +256,7 @@ function ImageUpload({ onUpload }: { onUpload: (result: UploadResult) => void })
         disabled={uploading}
       />
       {uploading && <progress value={progress} max={100} />}
+      {uploaded && <img src={`${uploaded.available_formats.webp}?w=400`} alt="" />}
     </div>
   );
 }
@@ -344,9 +356,9 @@ function ImageDetails({ imageId }: { imageId: string }) {
 
   return (
     <div>
-      <img src={`${image.url}?w=800`} alt="" />
-      <p>Size: {image.width}x{image.height}</p>
-      <p>Type: {image.content_type}</p>
+      <img src={`${image.urls.original}?w=800`} alt="" />
+      <p>Size: {image.metadata.width}x{image.metadata.height}</p>
+      <p>Type: {image.metadata.mime_type}</p>
     </div>
   );
 }
@@ -364,15 +376,28 @@ export interface ImgSrcTransform {
   q?: number;
 }
 
+// Response of GET /api/v1/images/{id}
 export interface ImgSrcImage {
   id: string;
-  url: string;
-  paths: string[];
-  content_type: string;
-  size: number;
-  width: number;
-  height: number;
-  created_at: number;
+  metadata: {
+    hash: string;
+    original_filename: string;
+    size: number;
+    uploaded_at: string; // RFC 3339
+    mime_type: string;
+    width?: number;
+    height?: number;
+    dominant_color?: string; // 6-digit hex without #
+  };
+  urls: {
+    original: string;
+    webp: string;
+    avif: string;
+    jpeg: string;
+    png: string;
+    jxl: string;
+  };
+  visibility: 'public' | 'private';
 }
 
 // Note: Output format is determined by file extension in `path`
