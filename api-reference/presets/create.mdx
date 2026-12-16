@@ -55,7 +55,7 @@ curl -X POST https://api.img-src.io/api/v1/settings/presets \
 
 ## Available Params
 
-`params` accepts the same parameters as a transformation URL, including `w`/`width`, `h`/`height`, `q`/`quality`, `fit`, `format`, `ar`, `gravity`, `trim`, `pad`, `bg`, `blur`, `sharpen`, `rotate`, `flip`, `grayscale`, `brightness`, `contrast`, `saturation`, `strip`, `auto`, and `lqip`. The API also accepts `dpr`, but it has no effect on the output. Set `w` and `h` to the final pixel size. If you specify any other key or an out-of-range value, the API returns `400 BAD_REQUEST` and explains why in the error message. See the [Presets guide](/guides/presets#available-parameters) for types and ranges.
+`params` accepts the same parameters as a transformation URL, including `w`/`width`, `h`/`height`, `q`/`quality`, `fit`, `format`, `ar`, `gravity`, `trim`, `pad`, `bg`, `blur`, `sharpen`, `rotate`, `flip`, `grayscale`, `brightness`, `contrast`, `saturation`, `strip`, `auto`, `dpr`, and `lqip`. `dpr` multiplies `w` and `h`, up to 8192. If you specify any other key or an out-of-range value, the API returns `400 BAD_REQUEST` and explains why in the error message. See the [Presets guide](/guides/presets#available-parameters) for types and ranges.
 
 | Param | Type | Description |
 |-------|------|-------------|
