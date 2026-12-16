@@ -105,7 +105,7 @@ Error responses use a consistent format. A 404 response for an unknown route als
 | `PATH_CONFLICT` | 409 | Another image already uses this path with a different extension |
 | `DUPLICATE_NAME` | 409 | A preset with this name already exists |
 | `PAYLOAD_TOO_LARGE` | 413 | The uploaded file exceeds 5 MB |
-| `LIMIT_EXCEEDED` | 429 | The upload would exceed your monthly upload limit or your storage limit. The API also returns this code with 403 when you reach the preset limit. |
+| `LIMIT_EXCEEDED` | 429 | The upload would exceed your monthly upload limit or your storage limit. The API also returns this code with 403 when you reach the preset limit or your plan's API key limit (Free: 2). |
 | `RATE_LIMIT_EXCEEDED` | 429 | Too many requests per minute |
 | `RATE_LIMITED` | 429 | More than 30 signed URL requests per minute |
 | `INTERNAL_SERVER_ERROR` | 500 | Server error |
