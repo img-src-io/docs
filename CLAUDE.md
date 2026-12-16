@@ -9,14 +9,21 @@ Mintlify documentation site for [img-src](https://img-src.io), deployed at [docs
 ## Commands
 
 ```bash
-# Install Mintlify CLI (one-time)
-npm i -g mintlify
+# Install the Mintlify CLI (one-time). The npm package is `mint`; `mintlify` is the legacy package.
+# It needs Node 20.17 or later and does not support Node 25.
+npm i -g mint
 
 # Start local dev server (http://localhost:3000)
-mintlify dev
+mint dev
+
+# Check content, navigation, docs.json and the OpenAPI spec, then run a strict build
+mint validate
+
+# Check internal links in .mdx and .md files (it does not read openapi.json)
+mint broken-links
 ```
 
-Deployment is automatic via Mintlify on push — no manual deploy step.
+Every push to `main` deploys to docs.img-src.io. No CI runs on pull requests: the only check is Mintlify's deployment, which reports skipped. Run `mint validate` and `mint broken-links` before you merge. Merged branches stay on origin, so delete them yourself.
 
 ## Architecture
 
