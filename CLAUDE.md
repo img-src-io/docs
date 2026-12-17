@@ -29,8 +29,8 @@ Every push to `main` deploys to docs.img-src.io. No CI runs on pull requests: th
 
 ### Configuration
 
-- **`docs.json`** — Mintlify configuration: navigation structure, theme colors, OpenAPI spec path, API base URL, auth method (bearer), navbar, footer
-- **`api-reference/openapi.json`** — OpenAPI 3.1.0 spec that the API reference pages render. Do not edit it by hand. It is generated from the main repository's `api/openapi.json` by `cd api && pnpm export:openapi:public`, which drops internal, admin and webhook routes (this repository is public), rewrites `:id` path segments to `{id}` and keeps only the production server. Every page's `api: METHOD /path` frontmatter must match a path in it exactly.
+- **`docs.json`** — Mintlify configuration: navigation structure, theme colors, navbar, footer, and the `api` block: `api.openapi` (spec path), `api.mdx.server` (base URL) and `api.mdx.auth` (bearer). Mintlify's schema rejects a top-level `openapi` key and `api.baseUrl`/`api.auth`, which are the old `mint.json` layout. With a top-level `openapi` key, `mint validate` fails with `Error validating OpenAPI file /docs.json`: it checks `docs.json` itself as an OpenAPI file.
+- **`api-reference/openapi.json`** — OpenAPI 3.1.0 spec of the public API. Do not edit it by hand. It is generated from the main repository's `api/openapi.json` by `cd api && pnpm export:openapi:public`, which drops internal, admin and webhook routes (this repository is public), rewrites `:id` path segments to `{id}` and keeps only the production server. The API reference pages use `api: METHOD /path` frontmatter, which Mintlify treats as a page without a spec: it prepends `api.mdx.server` to the path and does not read parameters or responses from `openapi.json`. Keep each page's method and path equal to a path in the spec anyway, so the pages can switch to `openapi: METHOD /path` frontmatter, which does render from the spec.
 
 ### Content Structure
 
@@ -63,6 +63,8 @@ title: "Page Title"
 description: "Brief description for SEO"
 ---
 ```
+
+Mintlify renders `title` as the page heading, so do not start the body with a `# Page Title` heading. `mint validate` warns about it (`duplicate-h1`).
 
 API reference pages additionally include:
 ```mdx
