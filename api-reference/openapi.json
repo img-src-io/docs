@@ -2516,7 +2516,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or limit reached",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
@@ -2527,6 +2527,16 @@
           },
           "401": {
             "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "LIMIT_EXCEEDED: the plan's API key limit is reached (Free: 2, Pro: unlimited), or the request did not come from a dashboard session",
             "content": {
               "application/json": {
                 "schema": {

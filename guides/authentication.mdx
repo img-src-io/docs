@@ -20,7 +20,7 @@ img-src uses API keys for authentication. This guide covers how to create, use, 
   The full API key is only shown once. If you lose it, you'll need to create a new one.
 </Warning>
 
-Keys you create in the dashboard have both `read` and `write` scopes and never expire. On the Free plan, the dashboard allows up to 2 keys. The maximum for any account is 10 keys.
+Keys you create in the dashboard have both `read` and `write` scopes and never expire. The Free plan allows up to 2 keys, and the Pro plan has no key limit. When you reach the limit, the API returns `403 LIMIT_EXCEEDED`. If you move from Pro to Free with more than 2 keys, your existing keys keep working, but you cannot create another until you have fewer than 2.
 
 ## API Key Format
 
