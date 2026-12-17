@@ -542,10 +542,10 @@ func printImage(ctx context.Context, s *sdkgo.Imgsrc, id string) {
 
         switch {
         case errors.As(err, &errResp):
-            // Structured API error
-            log.Printf("API error: %s", errResp.Error_.Message)
+            // JSON error body from the API (any 4xx or 5xx status)
+            log.Printf("API error %s: %s", errResp.Error_.Code, errResp.Error_.Message)
         case errors.As(err, &apiErr):
-            // HTTP error
+            // Error response without the JSON error body
             log.Printf("HTTP %d: %s", apiErr.StatusCode, apiErr.Body)
         default:
             // Network/other errors
@@ -557,3 +557,5 @@ func printImage(ctx context.Context, s *sdkgo.Imgsrc, id string) {
     log.Printf("Image %s: %s", id, res.MetadataResponse.Urls.Original)
 }
 ```
+
+See [Error Handling](/sdk/go#error-handling) in the Go SDK reference for the extra fields some errors carry: validation details, the rate limit reset time and the image that blocked a duplicate upload.

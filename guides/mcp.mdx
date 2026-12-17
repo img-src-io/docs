@@ -115,7 +115,7 @@ Upload an image from a local file or URL to your img-src.io account.
 - `url`: URL of image to download and upload (for web images)
 - `data`: Base64-encoded image data
 - `mimeType`: MIME type (required only when using `data`, e.g., `image/png`)
-- `target_path` (optional): Folder path to store the image (e.g., `photos/2024`). Filename is determined from source.
+- `target_path` (optional): Folder to store the image in (e.g., `photos/2024`). The server removes `.` and `..` segments from it. The file name always comes from the source: the local file's name for `file_path`, the last segment of the URL path for `url`, and `image.<ext>` for `data`, where `<ext>` is the subtype of `mimeType` (for example, `image.png` for `image/png`).
 
 <Warning>
   **Prefer `file_path` over `data`**: Base64-encoded data consumes significant context length and can cause issues with large images. Always use `file_path` for local files when possible.
@@ -141,7 +141,7 @@ Upload https://example.com/image.png to my account
 ```
 
 <Info>
-  The server identifies duplicate images by their content hash. If you upload an image you already have, the upload fails with a `409 DUPLICATE_IMAGE` error that identifies the existing image. No new image is created.
+  The server identifies duplicate images by their content hash. If you upload an image you already have, the upload fails with a `409 DUPLICATE_IMAGE` error. If the folder already has a file with the same name, it fails with `409 PATH_CONFLICT`. The error's `existing_image` field describes the stored image, including its ID and CDN URLs. No new image is created.
 </Info>
 
 ### list_images
@@ -149,7 +149,7 @@ Upload https://example.com/image.png to my account
 List images in your account, optionally within a specific folder.
 
 **Parameters:**
-- `folder` (optional): Folder path to list
+- `folder` (optional): Folder to list (e.g., `photos/vacation`). Omit it to list the top level. The result contains the images directly in the folder and its subfolders with their image counts.
 - `limit` (optional): Max items to return (default: 50, max: 100)
 - `offset` (optional): Items to skip for pagination
 
@@ -160,11 +160,13 @@ List my images in the photos/vacation folder
 
 ### search_images
 
-Search for images by their original file name. The search is case-insensitive and excludes folder paths.
+Search for images by their original file name. The search is case-insensitive and excludes folder paths. It returns the newest matches.
 
 **Parameters:**
-- `query` (required): Text to find in the file name (1-100 characters)
+- `query` (required): Text to find in the original file name (1-100 characters)
 - `limit` (optional): Max results (default: 20, max: 100)
+
+Search has no pagination and no `offset` parameter. If you pass `offset`, the tool returns an error. To see more results, raise `limit` or narrow the query.
 
 **Example prompt:**
 ```
@@ -176,7 +178,7 @@ Search for images containing "beach"
 Get detailed metadata for a specific image.
 
 **Parameters:**
-- `id` (required): Image ID (16-character hash prefix, e.g., `abcdef1234567890`)
+- `id` (required): The 16-character image `id` returned by `upload_image`, `list_images`, or `search_images` (e.g., `abcdef1234567890`)
 
 **Example prompt:**
 ```
@@ -185,10 +187,10 @@ Get details for image abcdef1234567890
 
 ### delete_image
 
-Permanently delete an image.
+Permanently delete an image and all of its paths.
 
 **Parameters:**
-- `id` (required): Image ID to delete (16-character hash prefix)
+- `id` (required): The 16-character image `id` to delete
 
 **Example prompt:**
 ```
@@ -232,7 +234,7 @@ Generate a CDN URL with optional image transformations.
 - `quality` (optional): 1-100. If you omit this option, the URL has no `q` parameter and the CDN uses its default quality of 80.
 - `format` (optional): `webp`, `avif`, `jpeg`, `png`, or `jxl` (default: `webp`)
 
-The tool can add only width, height, fit, quality, and format to a CDN URL. For other transformations, add the parameters directly to the URL. See [Image Transformation](/guides/image-transformation).
+The response's `parameters` field lists the username, file path, and format, plus only those of width, height, fit, and quality that you passed. The tool can add only width, height, fit, quality, and format to a CDN URL. For other transformations, add the parameters directly to the URL. See [Image Transformation](/guides/image-transformation).
 
 **Example prompt:**
 ```
@@ -246,8 +248,8 @@ The MCP server exposes your images as resources that AI assistants can browse an
 **URI Format:** `imgsrc://images/{imageId}`
 
 Resources allow AI assistants to:
-- List all images in your account
-- Access image metadata directly by ID
+- List up to 100 of your newest images at the top level of your account. Images inside folders don't appear in this list.
+- Access image metadata directly by its 16-character ID
 - Reference images in conversations without re-fetching
 
 **Example usage:**
@@ -323,6 +325,14 @@ Use the find-images prompt with "vacation"
 > - Uploads: 67 / 100 this period
 > - Transformations: 412 / 1,000 this period
 
+## Errors
+
+When a tool fails, its result is an `error` object with a `code` and a `message`. Errors from the API also carry `status`, and the server passes through the API's extra fields:
+
+- `details` lists the invalid fields of a `400 VALIDATION_ERROR`.
+- `retry_after` is the Unix time when the rate limit resets, on a `429 RATE_LIMIT_EXCEEDED`.
+- `existing_image` describes the image that is already stored, on a `409` from `upload_image`.
+
 ## Troubleshooting
 
 <AccordionGroup>
@@ -354,7 +364,7 @@ Use the find-images prompt with "vacation"
     - Free plan: 100 requests/minute
     - Pro plan: 500 requests/minute
 
-    Wait for the rate limit to reset or upgrade your plan.
+    The error's `retry_after` field gives the Unix time when the limit resets. Wait until then or upgrade your plan.
   </Accordion>
 </AccordionGroup>
 
@@ -376,9 +386,11 @@ Use the find-images prompt with "vacation"
 When uploading images via URL, the MCP server includes built-in protections against Server-Side Request Forgery (SSRF):
 
 - **Localhost blocking:** Blocks `localhost`, `127.0.0.1`, `0.0.0.0`, `::1`, and other localhost variants
-- **Cloud metadata protection:** Blocks cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`)
-- **Private network blocking:** Blocks RFC 1918 private IP ranges (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`)
+- **Cloud metadata protection:** Blocks cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`)
+- **Private network blocking:** Blocks RFC 1918 private IP ranges (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`), carrier-grade NAT (`100.64.0.0/10`), and other reserved IPv4 ranges. For IPv6, it allows only global unicast addresses.
 - **Link-local blocking:** Blocks link-local addresses (`169.254.x.x`)
+- **DNS resolution check:** Checks every address that a host name resolves to and connects only to an allowed address. A public name that resolves to a private address, such as `127.0.0.1.nip.io`, is blocked.
+- **Redirects:** Follows at most one redirect. The redirect target goes through the same checks.
 - **Protocol restriction:** Only allows `http://` and `https://` protocols
 
 See the [Authentication guide](/guides/authentication) for more security best practices.

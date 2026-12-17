@@ -14,8 +14,10 @@ The official Go SDK for img-src provides idiomatic Go access to the API.
 ## Installation
 
 ```bash
-go get github.com/img-src-io/sdk-go
+go get github.com/img-src-io/sdk-go@v0.4.0
 ```
+
+The SDK is pre-1.0, so a minor version may contain breaking changes. Pin the version you use in `go.mod`.
 
 ## Quick Start
 
@@ -81,17 +83,46 @@ s := sdkgo.New(
             MaxElapsedTime:  300000,
             Exponent:        1.5,
         },
+        RetryConnectionErrors: true,
     }),
 )
+```
+
+The retry values above are the SDK's defaults, and the times in `BackoffStrategy` are milliseconds. By default the SDK retries failed connections, 5xx responses and 429 responses that carry a `Retry-After` header (the per-minute rate limit), waiting as long as that header says. A 429 without `Retry-After`, such as the monthly upload limit, is returned at once. A custom `retry.Config` replaces the default completely: without `RetryConnectionErrors: true`, connection failures are not retried.
+
+`sdkgo.WithTimeout` bounds each call, retries included. Without it, only the default HTTP client's 60-second timeout per attempt applies; `sdkgo.WithClient` replaces that client. To override settings for a single call, pass options from the `operations` package as the last argument:
+
+```go
+import (
+    "time"
+
+    "github.com/img-src-io/sdk-go/models/operations"
+    "github.com/img-src-io/sdk-go/retry"
+)
+
+res, err := s.Settings.Get(ctx,
+    operations.WithRetries(retry.Config{Strategy: "none"}),
+    operations.WithOperationTimeout(5*time.Second),
+)
+```
+
+Every response carries the rate limit headers `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. Read them through `HTTPMeta`:
+
+```go
+res, err := s.Usage.Get(ctx)
+if err == nil {
+    fmt.Println(res.HTTPMeta.Response.Header.Get("X-RateLimit-Remaining"))
+}
 ```
 
 ## Images
 
 ### Upload
 
+`TargetPath` names a folder. The API appends the sanitized file name, so `TargetPath: "photos"` with `FileName: "photo.jpg"` stores `photos/photo.jpg`. Leave `TargetPath` nil to store the image at the root. `File.Content` takes a `[]byte` or any `io.Reader`, such as an `*os.File`.
+
 ```go
 import (
-    "io"
     "os"
 
     sdkgo "github.com/img-src-io/sdk-go"
@@ -100,9 +131,10 @@ import (
 )
 
 // From file
-file, _ := os.Open("photo.jpg")
-defer file.Close()
-content, _ := io.ReadAll(file)
+content, err := os.ReadFile("photo.jpg")
+if err != nil {
+    return err
+}
 
 res, err := s.Images.Upload(ctx, &operations.UploadImageRequestBody{
     File: &operations.File{
@@ -135,11 +167,26 @@ for _, image := range res.ImageListResponse.Images {
     }
 }
 
-// With pagination
+// With limit and offset
 res, err = s.Images.List(ctx, sdkgo.Int64(20), sdkgo.Int64(40), nil)
 
-// Filter by path prefix
-res, err = s.Images.List(ctx, sdkgo.Int64(50), nil, sdkgo.String("photos/"))
+// One folder: the images directly in photos/, plus its subfolders in Folders
+res, err = s.Images.List(ctx, sdkgo.Int64(50), nil, sdkgo.String("photos"))
+```
+
+`Next` on the response fetches the following page and returns nil after the last one:
+
+```go
+res, err := s.Images.List(ctx, sdkgo.Int64(50), nil, nil)
+for err == nil && res != nil {
+    for _, image := range res.ImageListResponse.Images {
+        fmt.Println(image.ID, image.Paths)
+    }
+    res, err = res.Next()
+}
+if err != nil {
+    return err
+}
 ```
 
 ### Search
@@ -154,7 +201,7 @@ for _, result := range res.SearchResponse.Results {
 ### Get
 
 ```go
-res, err := s.Images.GetMetadata(ctx, "img_abc123")
+res, err := s.Images.GetMetadata(ctx, "abcdef1234567890")
 meta := res.MetadataResponse.Metadata
 if meta.Width != nil && meta.Height != nil {
     fmt.Printf("Dimensions: %dx%d\n", *meta.Width, *meta.Height)
@@ -164,7 +211,7 @@ if meta.Width != nil && meta.Height != nil {
 ### Delete
 
 ```go
-_, err := s.Images.Delete(ctx, "img_abc123")
+_, err := s.Images.Delete(ctx, "abcdef1234567890")
 ```
 
 ### Create Signed URL (Pro)
@@ -172,18 +219,20 @@ _, err := s.Images.Delete(ctx, "img_abc123")
 ```go
 import "github.com/img-src-io/sdk-go/models/components"
 
-res, err := s.Images.CreateSignedURL(ctx, "img_abc123", &components.CreateSignedURLRequest{
+res, err := s.Images.CreateSignedURL(ctx, "abcdef1234567890", &components.CreateSignedURLRequest{
     ExpiresInSeconds: sdkgo.Int64(3600), // 1 hour (default)
 })
 fmt.Println(res.SignedURLResponse.SignedURL)
 ```
+
+`ExpiresInSeconds` accepts 60 to 604800 (7 days). Pass a nil body for the default of one hour. Transformation parameters are not part of the signature: append them (`&w=800`) to the signed URL when you use it.
 
 ### Update Visibility (Pro)
 
 ```go
 import "github.com/img-src-io/sdk-go/models/components"
 
-_, err := s.Images.UpdateVisibility(ctx, "img_abc123", components.UpdateVisibilityRequest{
+_, err := s.Images.UpdateVisibility(ctx, "abcdef1234567890", components.UpdateVisibilityRequest{
     Visibility: components.VisibilityPrivate,
 })
 ```
@@ -194,6 +243,8 @@ _, err := s.Images.UpdateVisibility(ctx, "img_abc123", components.UpdateVisibili
 res, err := s.Images.DeletePath(ctx, "username", "photos/old-photo.jpg")
 fmt.Println(res.PathDeleteResponse.ImageDeleted) // true if last path removed
 ```
+
+The username must be your own. The file path may contain slashes and may omit the extension. The SDK rejects an empty, `.` or `..` path segment with an error before it sends the request, because a URL with such a segment could resolve to another route.
 
 ## Settings
 
@@ -272,12 +323,36 @@ if err != nil {
 
     switch {
     case errors.As(err, &errResp):
-        fmt.Printf("API error: %s\n", errResp.Error_.Message)
+        fmt.Printf("%s: %s\n", errResp.Error_.Code, errResp.Error_.Message) // NOT_FOUND: Image not found
     case errors.As(err, &apiErr):
         fmt.Printf("HTTP %d: %s\n", apiErr.StatusCode, apiErr.Body)
     default:
-        fmt.Printf("Error: %v\n", err)
+        fmt.Printf("Error: %v\n", err) // network error, timeout, invalid input
     }
+}
+```
+
+An operation returns a response or an error, never both. `*apierrors.ErrorResponse` is returned whenever the API sends its JSON error body, for any 4xx or 5xx status. `Error_` holds `Code`, `Message` and `Status`, and some errors carry more:
+
+| Field | Set on |
+|-------|--------|
+| `Error_.Details` | 400 `VALIDATION_ERROR`: one `ValidationIssue` (`Path`, `Message`, `Code`) per failing field |
+| `Error_.RetryAfter` | 429 `RATE_LIMIT_EXCEEDED`: Unix time (seconds) when the rate limit resets |
+| `ExistingImage` | 409 `DUPLICATE_IMAGE` (same content already uploaded) or `PATH_CONFLICT` (same name in the folder, extension ignored): the image already stored |
+| `HTTPMeta.Response` | always: the raw response, for headers such as `Retry-After` |
+
+`*apierrors.APIError` covers any other error response, with `StatusCode`, `Body` and `RawResponse`.
+
+```go
+_, err := s.Images.Upload(ctx, &operations.UploadImageRequestBody{
+    File:       &operations.File{FileName: "photo.jpg", Content: content},
+    TargetPath: sdkgo.String("photos"),
+})
+
+var errResp *apierrors.ErrorResponse
+if errors.As(err, &errResp) && errResp.ExistingImage != nil {
+    // Already uploaded: reuse the stored image
+    fmt.Println(errResp.ExistingImage.ID, errResp.ExistingImage.Paths)
 }
 ```
 
@@ -290,7 +365,7 @@ All methods accept a context for cancellation and timeouts:
 ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 defer cancel()
 
-res, err := s.Images.GetMetadata(ctx, "img_abc123")
+res, err := s.Images.GetMetadata(ctx, "abcdef1234567890")
 ```
 
 ## Concurrent Uploads
@@ -298,7 +373,6 @@ res, err := s.Images.GetMetadata(ctx, "img_abc123")
 ```go
 import (
     "context"
-    "io"
     "os"
     "path/filepath"
     "sync"

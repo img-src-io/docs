@@ -226,7 +226,7 @@ let params: HashMap<String, serde_json::Value> = serde_json::from_value(
 )?;
 let mut req = CreatePresetRequest::new("thumbnail".to_string(), params);
 req.description = Some("200x200 square thumbnail".to_string());
-let preset = presets_api::create_preset(&config, Some(req)).await?;
+let preset = presets_api::create_preset(&config, req).await?;
 println!("{}", preset.id);
 ```
 
@@ -345,7 +345,7 @@ curl https://api.img-src.io/api/v1/settings/presets \
 
 ```typescript TypeScript
 const { listPresetsResponse } = await client.presets.listPresets();
-console.log(listPresetsResponse.presets);
+console.log(listPresetsResponse?.presets);
 ```
 
 ```python Python
@@ -422,7 +422,7 @@ let params: HashMap<String, serde_json::Value> = serde_json::from_value(
 )?;
 let mut req = UpdatePresetRequest::new();
 req.params = Some(params);
-presets_api::update_preset(&config, "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17", Some(req)).await?;
+presets_api::update_preset(&config, "3f1c9a2e-7b4d-4e8a-9c61-2d5f8b0e4a17", req).await?;
 ```
 
 </CodeGroup>

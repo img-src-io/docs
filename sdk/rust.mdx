@@ -8,7 +8,7 @@ description: "Official Rust SDK for img-src"
 The official Rust SDK for img-src provides a type-safe, async-first interface to the API.
 
 <Info>
-  **Crate:** `img_src` | **Edition:** 2021 | [crates.io](https://crates.io/crates/img_src) | [GitHub](https://github.com/img-src-io/sdk-rust)
+  **Crate:** `img_src` | **Edition:** 2024, Rust 1.85+ | [crates.io](https://crates.io/crates/img_src) | [GitHub](https://github.com/img-src-io/sdk-rust)
 </Info>
 
 ## Installation
@@ -17,7 +17,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-img_src = "0.3"
+img_src = "0.4"
 tokio = { version = "1", features = ["full"] }
 serde_json = "1" # only for the json! examples below
 ```
@@ -26,7 +26,7 @@ serde_json = "1" # only for the json! examples below
 
 ```rust
 use img_src::apis::{configuration::Configuration, images_api};
-use std::path::PathBuf;
+use std::path::Path;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -36,7 +36,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Upload an image
     let res = images_api::upload_image(
         &config,
-        Some(PathBuf::from("photo.jpg")),
+        Path::new("photo.jpg"),
         Some("photos"), // folder; the image is stored as photos/photo.jpg
         None,
     ).await?;
@@ -62,7 +62,16 @@ config.bearer_access_token = Some("imgsrc_YOUR_API_KEY".to_string());
 
 // Optional
 config.base_path = "https://api.img-src.io".to_string(); // Default
+config.user_agent = Some("my-app/1.0".to_string()); // Default: img-src-rust/<version>
+
+// Optional: your own reqwest::Client for timeouts or proxies
+// (add reqwest = "0.13", the version the SDK uses, to your dependencies)
+config.client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(30))
+    .build()?;
 ```
+
+`Configuration`'s `Debug` output prints the API key as `"<redacted>"`.
 
 ### Environment Variables
 
@@ -82,24 +91,27 @@ config.bearer_access_token = Some(
 
 ```rust
 use img_src::apis::{configuration::Configuration, images_api};
-use std::path::PathBuf;
+use img_src::models::Visibility;
+use std::path::Path;
 
-// From file path
+// From file path (5 MB max)
 let res = images_api::upload_image(
     &config,
-    Some(PathBuf::from("photo.jpg")),
+    Path::new("photo.jpg"),
     Some("photos"),
     None,
 ).await?;
 
-// With visibility (Pro)
+// With visibility (private needs Pro)
 let res = images_api::upload_image(
     &config,
-    Some(PathBuf::from("private.jpg")), // the file name becomes the stored name
+    Path::new("private.jpg"), // the file name becomes the stored name
     Some("photos"),
-    Some("private"),
+    Some(Visibility::Private),
 ).await?;
 ```
+
+Uploading content that already exists, or a file name already taken in that folder, fails with `UploadImageError::Status409`. Its `existing_image` field holds the existing image when the server returns it. See [Error Handling](#error-handling).
 
 ### List
 
@@ -134,14 +146,14 @@ for result in &res.results {
 ### Get
 
 ```rust
-let res = images_api::get_image(&config, "img_abc123").await?;
+let res = images_api::get_image(&config, "abcdef1234567890").await?;
 println!("Dimensions: {:?}x{:?}", res.metadata.width, res.metadata.height);
 ```
 
 ### Delete
 
 ```rust
-let res = images_api::delete_image(&config, "img_abc123").await?;
+let res = images_api::delete_image(&config, "abcdef1234567890").await?;
 println!("Deleted: {}", res.success);
 println!("Paths: {:?}", res.deleted_paths);
 ```
@@ -152,24 +164,23 @@ println!("Paths: {:?}", res.deleted_paths);
 use img_src::models::CreateSignedUrlRequest;
 
 let req = CreateSignedUrlRequest {
-    expires_in_seconds: Some(3600), // 1 hour (default)
+    expires_in_seconds: Some(3600), // 60 to 604800; default 3600 (1 hour)
 };
 
-let res = images_api::create_signed_url(&config, "img_abc123", Some(req)).await?;
+let res = images_api::create_signed_url(&config, "abcdef1234567890", req).await?;
+// CreateSignedUrlRequest::default() uses the default expiry
 println!("{}", res.signed_url);
 ```
 
 ### Update Visibility (Pro)
 
 ```rust
-use img_src::models::UpdateVisibilityRequest;
+use img_src::models::{UpdateVisibilityRequest, Visibility};
 
-let req = UpdateVisibilityRequest {
-    visibility: "private".to_string(),
-};
+let req = UpdateVisibilityRequest::new(Visibility::Private);
 
-let res = images_api::update_visibility(&config, "img_abc123", req).await?;
-println!("Visibility: {}", res.visibility);
+let res = images_api::update_visibility(&config, "abcdef1234567890", req).await?;
+println!("Visibility: {}", res.visibility.as_str()); // "private"
 ```
 
 ### Delete Image Path
@@ -177,7 +188,10 @@ println!("Visibility: {}", res.visibility);
 ```rust
 let res = images_api::delete_image_path(&config, "username", "photos/old-photo.jpg").await?;
 println!("Image deleted: {}", res.image_deleted);
+println!("Remaining paths: {:?}", res.remaining_paths);
 ```
+
+Deleting the last path deletes the image. The SDK percent-encodes each part of `filepath` as its own path segment. A part that is empty, `.` or `..` (for example `photos/../other.jpg`) fails with `Error::InvalidPathSegment` before anything is sent, because the URL would otherwise resolve to a different endpoint. The same check applies to every ID and name argument.
 
 ## Settings
 
@@ -194,12 +208,15 @@ let req = UpdateSettingsRequest {
     default_quality: Some(85),
     default_fit_mode: Some("cover".to_string()),
     delivery_formats: Some(vec!["webp".to_string(), "jpeg".to_string()]),
+    default_max_width: Some(None), // send null to clear the limit
     ..Default::default()
 };
 
-let res = settings_api::update_settings(&config, Some(req)).await?;
+let res = settings_api::update_settings(&config, req).await?;
 println!("Updated: {}", res.message);
 ```
+
+Fields left as `None` are not changed. `default_max_width` and `default_max_height` are `Option<Option<i32>>`: `Some(None)` sends `null` and clears the value.
 
 ## Presets (Pro)
 
@@ -220,10 +237,11 @@ params.insert("w".to_string(), serde_json::json!(200));
 params.insert("h".to_string(), serde_json::json!(200));
 params.insert("fit".to_string(), serde_json::json!("cover"));
 
-let preset = presets_api::create_preset(&config, Some(CreatePresetRequest::new(
+let preset = presets_api::create_preset(&config, CreatePresetRequest::new(
     "thumbnail".to_string(),
     params,
-))).await?;
+)).await?;
+// Use it in CDN URLs as ?p:thumbnail
 
 // Get preset
 let preset = presets_api::get_preset(&config, "preset_id").await?;
@@ -234,12 +252,13 @@ new_params.insert("w".to_string(), serde_json::json!(250));
 new_params.insert("h".to_string(), serde_json::json!(250));
 new_params.insert("fit".to_string(), serde_json::json!("cover"));
 
-presets_api::update_preset(&config, "preset_id", Some(UpdatePresetRequest {
+presets_api::update_preset(&config, "preset_id", UpdatePresetRequest {
     params: Some(new_params),
+    description: Some(None), // clear the description
     ..Default::default()
-})).await?;
+}).await?;
 
-// Delete preset
+// Delete preset (by name, not ID)
 let res = presets_api::delete_preset(&config, "thumbnail").await?;
 println!("Deleted: {}", res.message);
 ```
@@ -256,17 +275,40 @@ println!("Storage: {} MB", res.storage_used_mb);
 println!("Uploads this period: {}", res.current_period.uploads);
 ```
 
-## Error Handling
+## Health Check
 
-Each API function returns `Result<T, Error<E>>` where `E` is a per-operation error enum:
+`health_check` needs no API key.
 
 ```rust
-use img_src::apis::{images_api, Error};
+use img_src::apis::health_api;
+
+let res = health_api::health_check(&config).await?;
+println!("{} at {}", res.status, res.timestamp);
+```
+
+## Error Handling
+
+Each API function returns `Result<T, Error<E>>` where `E` is a per-operation error enum such as `GetImageError`. An HTTP error becomes `Error::ResponseError`, which carries the status, the response headers, the raw body and `entity`: the body parsed into the variant for that status (`Status404(ErrorResponse)` and so on), or `UnknownValue` for a status the operation does not document.
+
+```rust
+use img_src::apis::{images_api::{self, GetImageError}, Error};
 
 match images_api::get_image(&config, "nonexistent").await {
     Ok(res) => println!("Found: {:?}", res.metadata),
-    Err(Error::ResponseError(resp)) => {
-        println!("HTTP {}: {}", resp.status, resp.content);
+    Err(Error::ResponseError(resp)) => match resp.entity {
+        Some(GetImageError::Status404(body)) => {
+            println!("Not found: {}", body.error.message);
+        }
+        Some(GetImageError::Status429(body)) => {
+            // Unix time when the rate limit resets; the response also sets
+            // Retry-After and X-RateLimit-* headers (resp.headers)
+            println!("Rate limited until {:?}", body.error.retry_after);
+        }
+        _ => println!("HTTP {}: {}", resp.status, resp.content),
+    },
+    Err(Error::InvalidPathSegment(segment)) => {
+        // Empty, "." or ".." in an ID or path; nothing was sent
+        println!("Invalid path segment: {:?}", segment);
     }
     Err(Error::Reqwest(e)) => {
         println!("Network error: {}", e);
@@ -280,6 +322,29 @@ match images_api::get_image(&config, "nonexistent").await {
 }
 ```
 
+`ErrorResponse.error` is an `ErrorDetail` with `code`, `message`, `status` and the optional `path`, `retry_after` (429 `RATE_LIMIT_EXCEEDED` only) and `details` (per-field issues on a 400 `VALIDATION_ERROR`, as `serde_json::Value`).
+
+A 409 from `upload_image` uses `DuplicateImageResponse`, which adds `existing_image` (an `UploadResponse`) when the server finds the image that already exists:
+
+```rust
+use img_src::apis::{images_api::{self, UploadImageError}, Error};
+use std::path::Path;
+
+match images_api::upload_image(&config, Path::new("photo.jpg"), Some("photos"), None).await {
+    Ok(res) => println!("Uploaded: {}", res.id),
+    Err(Error::ResponseError(resp)) => match resp.entity {
+        Some(UploadImageError::Status409(body)) => {
+            // body.error.code is DUPLICATE_IMAGE or PATH_CONFLICT
+            if let Some(existing) = body.existing_image {
+                println!("Already uploaded as {}", existing.id);
+            }
+        }
+        _ => println!("HTTP {}: {}", resp.status, resp.content),
+    },
+    Err(e) => println!("Upload failed: {}", e),
+}
+```
+
 ## TLS Features
 
 The SDK supports two TLS backends:
@@ -287,11 +352,11 @@ The SDK supports two TLS backends:
 ```toml
 # Default - uses system native TLS
 [dependencies]
-img_src = "0.3"
+img_src = "0.4"
 
 # Use rustls instead (no system OpenSSL dependency)
 [dependencies]
-img_src = { version = "0.3", default-features = false, features = ["rustls-tls"] }
+img_src = { version = "0.4", default-features = false, features = ["rustls-tls"] }
 ```
 
 ## Types
@@ -310,6 +375,7 @@ use img_src::models::{
     // Response types
     DeletePresetResponse,
     DeleteResponse,
+    HealthResponse,
     ImageListResponse,
     ListPresetsResponse,
     MetadataResponse,
@@ -322,14 +388,21 @@ use img_src::models::{
     UploadResponse,
     UsageResponse,
 
+    // Error bodies
+    DuplicateImageResponse,
+    ErrorDetail,
+    ErrorResponse,
+
     // Data types
+    PlanStatus,
     Preset,
+    Visibility,
 };
 ```
 
 ## Axum Example
 
-This example also requires `axum` (with the `multipart` feature enabled) and `serde_json`.
+This example also requires `axum` (with the `multipart` feature enabled), `serde_json` and `tempfile`.
 
 ```rust
 use axum::{
@@ -340,6 +413,7 @@ use axum::{
 };
 use img_src::apis::{configuration::Configuration, images_api};
 use serde_json::{json, Value};
+use std::path::Path;
 use std::sync::Arc;
 
 struct AppState {
@@ -352,28 +426,29 @@ async fn upload(
 ) -> Json<Value> {
     while let Some(field) = multipart.next_field().await.unwrap() {
         if field.name() == Some("file") {
-            let filename = field.file_name().unwrap_or("upload").to_string();
+            // Keep only the last path component of the client's file name.
+            // The upload is stored under this name.
+            let filename = Path::new(field.file_name().unwrap_or("upload"))
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("upload")
+                .to_string();
             let data = field.bytes().await.unwrap();
 
-            // Write to a temp file for upload
-            let temp_path = std::env::temp_dir().join(&filename);
+            // Write to a fresh temp dir (removed on drop) so requests don't collide
+            let temp_dir = tempfile::tempdir().unwrap();
+            let temp_path = temp_dir.path().join(&filename);
             tokio::fs::write(&temp_path, &data).await.unwrap();
 
-            match images_api::upload_image(
+            return match images_api::upload_image(
                 &state.config,
-                Some(temp_path.clone()),
-                Some("uploads"),
+                &temp_path,
+                Some("uploads"), // folder; the file name is appended
                 None,
             ).await {
-                Ok(res) => {
-                    let _ = tokio::fs::remove_file(&temp_path).await;
-                    return Json(json!({ "url": res.url }));
-                }
-                Err(e) => {
-                    let _ = tokio::fs::remove_file(&temp_path).await;
-                    return Json(json!({ "error": e.to_string() }));
-                }
-            }
+                Ok(res) => Json(json!({ "url": res.available_formats.webp })),
+                Err(e) => Json(json!({ "error": e.to_string() })),
+            };
         }
     }
 
@@ -412,13 +487,14 @@ async fn main() {
 
 ## Actix-web Example
 
-This example also requires `actix-web`, `actix-multipart`, `futures-util`, and `serde_json`.
+This example also requires `actix-web`, `actix-multipart`, `futures-util`, `serde_json` and `tempfile`.
 
 ```rust
 use actix_multipart::Multipart;
 use actix_web::{web, App, HttpResponse, HttpServer};
 use futures_util::StreamExt;
 use img_src::apis::{configuration::Configuration, images_api};
+use std::path::Path;
 use std::sync::Arc;
 
 struct AppState {
@@ -433,8 +509,18 @@ async fn upload(
     let mut filename = String::from("upload");
 
     while let Some(Ok(mut field)) = payload.next().await {
-        if let Some(name) = field.content_disposition().get_filename() {
-            filename = name.to_string();
+        // Only read the "file" field
+        if field.name() != Some("file") {
+            continue;
+        }
+        // Keep only the last path component of the client's file name.
+        // The upload is stored under this name.
+        if let Some(name) = field.content_disposition().and_then(|cd| cd.get_filename()) {
+            filename = Path::new(name)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("upload")
+                .to_string();
         }
 
         while let Some(Ok(chunk)) = field.next().await {
@@ -448,8 +534,16 @@ async fn upload(
         }));
     }
 
-    // Write to temp file for upload
-    let temp_path = std::env::temp_dir().join(&filename);
+    // Write to a fresh temp dir (removed on drop) so requests don't collide
+    let temp_dir = match tempfile::tempdir() {
+        Ok(dir) => dir,
+        Err(e) => {
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": e.to_string()
+            }));
+        }
+    };
+    let temp_path = temp_dir.path().join(&filename);
     if let Err(e) = tokio::fs::write(&temp_path, &data).await {
         return HttpResponse::InternalServerError().json(serde_json::json!({
             "error": e.to_string()
@@ -458,20 +552,16 @@ async fn upload(
 
     match images_api::upload_image(
         &state.config,
-        Some(temp_path.clone()),
-        Some("uploads"),
+        &temp_path,
+        Some("uploads"), // folder; the file name is appended
         None,
     ).await {
-        Ok(res) => {
-            let _ = tokio::fs::remove_file(&temp_path).await;
-            HttpResponse::Ok().json(serde_json::json!({ "url": res.url }))
-        }
-        Err(e) => {
-            let _ = tokio::fs::remove_file(&temp_path).await;
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": e.to_string()
-            }))
-        }
+        Ok(res) => HttpResponse::Ok().json(serde_json::json!({
+            "url": res.available_formats.webp
+        })),
+        Err(e) => HttpResponse::InternalServerError().json(serde_json::json!({
+            "error": e.to_string()
+        })),
     }
 }
 

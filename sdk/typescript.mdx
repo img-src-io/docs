@@ -70,7 +70,9 @@ const client = new Imgsrc({
 
   // Optional
   serverURL: "https://api.img-src.io", // Default
-  timeoutMs: 30000, // Request timeout in ms
+  timeoutMs: 30000, // Timeout per attempt in ms
+  // Retries are off by default. With this config the SDK retries 429, 500,
+  // 502, 503 and 504, waiting for Retry-After when the API sends it.
   retryConfig: {
     strategy: "backoff",
     backoff: {
@@ -100,23 +102,23 @@ const { uploadResponse } = await client.images.uploadImage({
   targetPath: "photos",
 });
 
-// From a Blob (pass a file name; a bare Blob is sent without one)
+// From a Blob: a Blob has no name, so wrap it as { fileName, content }.
+// A bare Blob is rejected with SDKValidationError and nothing is sent.
 const blob = new Blob([fs.readFileSync("photo.jpg")]);
 const { uploadResponse: res } = await client.images.uploadImage({
   file: { fileName: "photo.jpg", content: blob },
   targetPath: "photos",
 });
 
-// Private image (Pro): the upload request has no visibility field,
-// so upload first, then make the image private
+// Private image (Pro)
 const { uploadResponse: privateImg } = await client.images.uploadImage({
   file: { fileName: "private.jpg", content: fs.readFileSync("private.jpg") },
   targetPath: "photos",
-});
-await client.images.updateImageVisibility(privateImg!.id, {
-  visibility: "private",
+  visibility: "private", // "public" (default) or "private"
 });
 ```
+
+`file` is a `File`, whose own name is used, or `{ fileName, content }` with `content` as a `Blob`, `ReadableStream`, `ArrayBuffer` or `Uint8Array`. `targetPath` is a folder: the image is stored at `targetPath/fileName`, or at the top level without it. Uploading the same content again, or a file name that already exists in the folder, fails with 409; see [Error Handling](#error-handling).
 
 ### List
 
@@ -127,20 +129,21 @@ for (const image of imageListResponse?.images ?? []) {
   console.log(image.cdnUrl); // image.url is the API path /api/v1/images/{id}
 }
 
-// With pagination
+// With pagination (limit 1-100, offset)
 const { imageListResponse: page } = await client.images.listImages(20, 40);
 
-// Iterate over every page
+// Iterate over every page; iteration stops when hasMore is false
 for await (const p of await client.images.listImages(20)) {
   console.log(p.imageListResponse?.images.length);
 }
 
-// Filter by path prefix
+// One folder: the images directly inside it, plus its subfolders
 const { imageListResponse: photos } = await client.images.listImages(
   50,
   undefined,
-  "photos/"
+  "photos"
 );
+console.log(photos?.folders); // [{ name, imageCount }]
 ```
 
 ### Search
@@ -155,7 +158,7 @@ for (const result of searchResponse?.results ?? []) {
 ### Get
 
 ```typescript
-const { metadataResponse } = await client.images.getImage("img_abc123");
+const { metadataResponse } = await client.images.getImage("abcdef1234567890");
 
 console.log(metadataResponse?.metadata?.width, metadataResponse?.metadata?.height);
 console.log(metadataResponse?.metadata?.mimeType);          // "image/jpeg"
@@ -169,13 +172,13 @@ console.log(metadataResponse?.urls);                         // { original, webp
 ### Delete
 
 ```typescript
-await client.images.deleteImage("img_abc123");
+await client.images.deleteImage("abcdef1234567890");
 ```
 
 ### Create Signed URL (Pro)
 
 ```typescript
-const { signedUrlResponse } = await client.images.createSignedUrl("img_abc123", {
+const { signedUrlResponse } = await client.images.createSignedUrl("abcdef1234567890", {
   expiresInSeconds: 3600, // 1 hour (default)
 });
 console.log(signedUrlResponse?.signedUrl);
@@ -184,7 +187,7 @@ console.log(signedUrlResponse?.signedUrl);
 ### Update Visibility (Pro)
 
 ```typescript
-await client.images.updateImageVisibility("img_abc123", {
+await client.images.updateImageVisibility("abcdef1234567890", {
   visibility: "private",
 });
 ```
@@ -198,6 +201,8 @@ const { pathDeleteResponse } = await client.images.deleteImagePath(
 );
 console.log(pathDeleteResponse?.imageDeleted); // true if last path removed
 ```
+
+The SDK encodes each segment of `filepath`. An empty, `.` or `..` segment in `username` or `filepath` fails with `InvalidRequestError` before any request is sent, so a path such as `"../abc"` cannot reach a different endpoint.
 
 ## Settings
 
@@ -250,14 +255,14 @@ console.log(`Storage: ${usageResponse?.storageUsedGb} GB`);  // also storageUsed
 
 // Plan limits
 const limits = usageResponse?.planLimits;
-console.log(`Max uploads/month: ${limits?.maxUploadsPerMonth}`);
+console.log(`Max uploads/month: ${limits?.maxUploadsPerMonth}`); // null means unlimited
 console.log(`Max storage: ${limits?.maxStorageBytes} bytes`);
 
 // Current period usage
 const period = usageResponse?.currentPeriod;
 console.log(`Period: ${period?.period}`);                    // "2025-01"
 console.log(`Uploads: ${period?.uploads}`);
-console.log(`Bandwidth: ${period?.bandwidthBytes} bytes`);
+console.log(`Bandwidth: ${period?.bandwidthBytes} bytes`);  // not tracked yet, always 0
 console.log(`Transformations: ${period?.transformations}`);
 
 // Remaining credits
@@ -274,13 +279,15 @@ console.log(`Transformations left: ${credits?.transformations}`);
 </Tip>
 
 ```typescript
-const result = await client.images.getImage("img_abc123");
+const result = await client.images.getImage("abcdef1234567890");
 
 // Access raw HTTP metadata
 const { response, request } = result.httpMeta;
 console.log(response.status);              // 200
 console.log(response.headers.get("x-ratelimit-remaining"));
 ```
+
+`httpMeta.request` is a copy without the `Authorization` header, so logging it does not leak your API key.
 
 ## Error Handling
 
@@ -290,7 +297,7 @@ import * as errors from "@img-src/sdk/models/errors";
 try {
   await client.images.getImage("nonexistent");
 } catch (error) {
-  // Structured API error (e.g., 401, 403, 404)
+  // Structured API error, for any 4xx or 5xx status
   if (error instanceof errors.ErrorResponse) {
     console.log(`Code: ${error.error.code}`);       // "NOT_FOUND"
     console.log(`Message: ${error.error.message}`);  // "Image not found"
@@ -305,6 +312,10 @@ try {
   else if (error instanceof errors.ResponseValidationError) {
     console.log(`Validation: ${error.pretty()}`);
   }
+  // Invalid argument, such as a Blob without a file name; nothing was sent
+  else if (error instanceof errors.SDKValidationError) {
+    console.log(`Invalid argument: ${error.pretty()}`);
+  }
   // Request was aborted
   else if (error instanceof errors.RequestAbortedError) {
     console.log("Request aborted");
@@ -313,7 +324,7 @@ try {
   else if (error instanceof errors.RequestTimeoutError) {
     console.log("Request timed out");
   }
-  // Invalid request inputs
+  // Request could not be built, e.g. a ".." segment in a path parameter
   else if (error instanceof errors.InvalidRequestError) {
     console.log(`Invalid request: ${error.message}`);
   }
@@ -324,6 +335,33 @@ try {
   // Catch-all for unexpected errors
   else if (error instanceof errors.UnexpectedClientError) {
     console.log(`Unexpected: ${error.message}`);
+  }
+}
+```
+
+`ErrorResponse` carries extra fields for some errors:
+
+- `error.error.details`: for `VALIDATION_ERROR`, the failed fields as `{ path, message, code }`.
+- `error.error.retryAfter`: for `RATE_LIMIT_EXCEEDED` (429), a Unix timestamp in seconds.
+- `error.existingImage`: for a 409 from upload (`DUPLICATE_IMAGE` or `PATH_CONFLICT`), the image that is already there, when the API includes it.
+
+```typescript
+try {
+  await client.images.uploadImage({
+    file: { fileName: "photo.jpg", content: fs.readFileSync("photo.jpg") },
+    targetPath: "photos",
+  });
+} catch (error) {
+  if (error instanceof errors.ErrorResponse) {
+    if (error.existingImage) {
+      console.log(error.error.code, error.existingImage.id);
+    } else if (error.error.code === "VALIDATION_ERROR") {
+      for (const issue of error.error.details ?? []) {
+        console.log(`${issue.path}: ${issue.message}`);
+      }
+    } else if (error.error.retryAfter !== undefined) {
+      console.log(`Rate limited until ${new Date(error.error.retryAfter * 1000)}`);
+    }
   }
 }
 ```
