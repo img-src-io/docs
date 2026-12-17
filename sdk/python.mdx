@@ -44,11 +44,10 @@ print(res.upload_response.available_formats.webp)
 ## Configuration
 
 ```python
-from img_src import Imgsrc
-from img_src.utils import RetryConfig, BackoffStrategy
+from img_src import BackoffStrategy, Imgsrc, RetryConfig
 
 client = Imgsrc(
-    # Required
+    # Required: an API key, or a callable that returns one for each request
     bearer_auth="imgsrc_YOUR_API_KEY",
 
     # Optional
@@ -66,6 +65,10 @@ client = Imgsrc(
     ),
 )
 ```
+
+Requests are not retried unless you pass a `RetryConfig`. With one, the SDK retries 429, 500, 502, 503 and 504 responses with exponential backoff and honours `Retry-After`. Intervals are in milliseconds, and `max_elapsed_time` bounds the total wait of one call. Every method also accepts `retries`, `server_url`, `timeout_ms` and `http_headers` to override the client settings for that call.
+
+Without `timeout_ms`, the HTTP clients the SDK creates have no timeout. The SDK closes them when you leave a `with Imgsrc(...) as client:` block (`async with` for async code). In a long-running program, create one client and reuse it.
 
 ### Environment Variables
 
@@ -111,21 +114,25 @@ res = client.images.upload_image(request=models.UploadImageRequestBody(
 ))
 ```
 
+`content` takes bytes or an open binary file. `target_path` is a folder: the API appends `file_name`, so do not put the file name in it. Uploading content you have already uploaded fails with status 409 (`DUPLICATE_IMAGE`); see [Error Handling](#error-handling).
+
 ### List
 
 ```python
-# List all images (default limit: 50)
+# List images in the root folder (default limit: 50)
 res = client.images.list_images()
 for image in res.image_list_response.images:
     print(image.cdn_url)  # image.url is the API path /api/v1/images/{id}
+for folder in res.image_list_response.folders:
+    print(f"{folder.name}/ ({folder.image_count} images)")
 
 # With pagination
 res = client.images.list_images(limit=20, offset=40)
 
-# Filter by path prefix
-res = client.images.list_images(path="photos/")
+# List one folder: the images directly inside it, and its subfolders
+res = client.images.list_images(path="photos")
 
-# Auto-pagination with next()
+# Auto-pagination with next(); it returns None after the last page
 res = client.images.list_images(limit=20)
 while res is not None:
     for image in res.image_list_response.images:
@@ -144,14 +151,14 @@ for result in res.search_response.results:
 ### Get
 
 ```python
-res = client.images.get_image(id="img_abc123")
+res = client.images.get_image(id="abcdef1234567890")
 print(f"Dimensions: {res.metadata_response.metadata.width}x{res.metadata_response.metadata.height}")
 ```
 
 ### Delete
 
 ```python
-res = client.images.delete_image(id="img_abc123")
+res = client.images.delete_image(id="abcdef1234567890")
 print(res.delete_response.success)        # True
 print(res.delete_response.deleted_paths)  # ["photos/vacation.jpg"]
 ```
@@ -160,7 +167,7 @@ print(res.delete_response.deleted_paths)  # ["photos/vacation.jpg"]
 
 ```python
 res = client.images.create_signed_url(
-    id="img_abc123",
+    id="abcdef1234567890",
     expires_in_seconds=3600,  # 1 hour (default)
 )
 print(res.signed_url_response.signed_url)
@@ -174,7 +181,7 @@ print(f"{signed_url}&w=800&h=600&fit=cover&q=85")
 ### Update Visibility (Pro)
 
 ```python
-res = client.images.update_visibility(id="img_abc123", visibility="private")
+res = client.images.update_visibility(id="abcdef1234567890", visibility="private")
 print(res.update_visibility_response.visibility)  # "private"
 ```
 
@@ -184,6 +191,8 @@ print(res.update_visibility_response.visibility)  # "private"
 res = client.images.delete_image_path(username="username", filepath="photos/old-photo.jpg")
 print(res.path_delete_response.image_deleted)  # True if last path removed
 ```
+
+The SDK percent-encodes path parameters (`id`, `name`, `username`, `filepath`). An empty, `.` or `..` segment, such as `filepath="photos/../a.jpg"`, raises `ValueError` before any request is sent.
 
 ## Settings
 
@@ -247,25 +256,57 @@ print(f"Uploads this period: {res.usage_response.current_period.uploads}")
 ## Error Handling
 
 ```python
-from img_src.errors import ErrorResponse, ImgsrcDefaultError, ImgsrcError
+import httpx
+from img_src.errors import (
+    ErrorResponse,
+    ImgsrcDefaultError,
+    ImgsrcError,
+    ResponseValidationError,
+)
 
 try:
     client.images.get_image(id="nonexistent")
 except ErrorResponse as e:
-    # Structured API error (e.g., 401, 403, 404)
+    # Any API error with a JSON error body (e.g., 400, 401, 403, 404, 409, 429)
     print(f"Code: {e.data.error.code}")       # "NOT_FOUND"
     print(f"Message: {e.data.error.message}")  # "Image not found"
     print(f"Status: {e.data.error.status}")    # 404
 except ImgsrcDefaultError as e:
-    # Unstructured HTTP error (non-JSON response)
+    # Unstructured HTTP error (non-JSON response, such as an HTML 502)
     print(f"HTTP error: {e.status_code}")
     print(f"Body: {e.body}")
+except ResponseValidationError as e:
+    # A success response that does not match the model
+    print(f"Unexpected response: {e.cause}")
 except ImgsrcError as e:
-    # Base SDK error (catch-all for API errors)
+    # Base class of all three; has message, status_code, headers, body, raw_response
     print(f"SDK error: {e}")
-except Exception as e:
-    print(f"Unexpected error: {e}")
+except httpx.HTTPError as e:
+    # Network failure (httpx.ConnectError, httpx.TimeoutException)
+    print(f"Network error: {e}")
 ```
+
+Some error bodies carry extra fields:
+
+- `VALIDATION_ERROR` (400): `e.data.error.details` lists each invalid field.
+- `RATE_LIMIT_EXCEEDED` (429): `e.data.error.retry_after` is the Unix time when the limit resets.
+- `DUPLICATE_IMAGE` (409, upload only): `e.data.existing_image` is the image already stored with the same content.
+
+```python
+from img_src.errors import ErrorResponse
+
+try:
+    client.images.upload_image(request=models.UploadImageRequestBody(
+        file=models.File(file_name="photo.jpg", content=image_bytes),
+    ))
+except ErrorResponse as e:
+    if e.data.error.code == "DUPLICATE_IMAGE" and e.data.existing_image:
+        print(f"Already uploaded as {e.data.existing_image.id}")
+    else:
+        raise
+```
+
+Rate limits are 100 requests per minute on the Free plan and 500 on Pro. Read `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` from `res.http_meta.response.headers`, or from `e.headers` on an error.
 
 ## Async Support
 
@@ -287,8 +328,12 @@ async def main():
             )
         )
 
-    # List (async)
-    res = await client.images.list_images_async()
+    # List (async); next() is a coroutine here
+    res = await client.images.list_images_async(limit=20)
+    while res is not None:
+        for image in res.image_list_response.images:
+            print(image.cdn_url)
+        res = await res.next()
 
     # Search (async)
     res = await client.images.search_images_async(q="vacation")
@@ -304,7 +349,7 @@ from img_src import Imgsrc
 
 async def main():
     async with Imgsrc(bearer_auth="imgsrc_YOUR_API_KEY") as client:
-        res = await client.images.get_image_async(id="img_abc123")
+        res = await client.images.get_image_async(id="abcdef1234567890")
 
 asyncio.run(main())
 ```
@@ -327,7 +372,7 @@ async def upload(file: UploadFile):
     res = await client.images.upload_image_async(
         request=models.UploadImageRequestBody(
             file=models.File(
-                file_name=file.filename,
+                file_name=file.filename or "upload",
                 content=content,
             ),
             target_path="uploads",
@@ -378,7 +423,7 @@ def upload():
     res = client.images.upload_image(
         request=models.UploadImageRequestBody(
             file=models.File(
-                file_name=file.filename,
+                file_name=file.filename or "upload",
                 content=file.read(),
             ),
             target_path="uploads",
@@ -427,7 +472,8 @@ from img_src.models import (
     CurrentPeriod,
     Credits,
     HTTPMetadata,
-    Transformation,
+    FolderItem,
+    ErrorDetail,
 )
 
 # Error types
@@ -435,6 +481,7 @@ from img_src.errors import (
     ErrorResponse,
     ImgsrcDefaultError,
     ImgsrcError,
+    ResponseValidationError,
 )
 ```
 

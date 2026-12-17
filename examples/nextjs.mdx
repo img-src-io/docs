@@ -139,29 +139,37 @@ Create an API route to proxy uploads:
 ```ts
 // app/api/upload/route.ts
 import { Imgsrc } from '@img-src/sdk';
+import { ErrorResponse } from '@img-src/sdk/models/errors';
 import { NextRequest, NextResponse } from 'next/server';
 
 const client = new Imgsrc({ bearerAuth: process.env.IMGSRC_API_KEY! });
 
 export async function POST(request: NextRequest) {
   const formData = await request.formData();
-  const file = formData.get('file') as File;
-  const path = formData.get('path') as string;
+  const file = formData.get('file');
+  const path = formData.get('path') as string | null;
 
-  if (!file) {
+  if (!(file instanceof File)) {
     return NextResponse.json({ error: 'No file provided' }, { status: 400 });
   }
 
   try {
     const { uploadResponse } = await client.images.uploadImage({
-      // Pass the file name; a bare Blob is stored as "blob"
-      file: { fileName: file.name, content: await file.arrayBuffer() },
+      file, // a File keeps its own name
       // Target folder; the file name is appended (uploads/photo.jpg)
       targetPath: path || 'uploads',
     });
 
     return NextResponse.json(uploadResponse);
   } catch (error) {
+    // Same content (DUPLICATE_IMAGE) or same file name (PATH_CONFLICT) already
+    // uploaded; existingImage is the image that is already there, when sent
+    if (error instanceof ErrorResponse && error.error.status === 409) {
+      return NextResponse.json(
+        { error: error.error.code, existingImage: error.existingImage },
+        { status: 409 },
+      );
+    }
     console.error('Upload failed:', error);
     return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
   }
@@ -220,12 +228,15 @@ const client = new Imgsrc({ bearerAuth: process.env.IMGSRC_API_KEY! });
 export const revalidate = 3600;
 
 export default async function GalleryPage() {
+  // First 50 images at the top level; pass a folder as the third argument
+  // (listImages(50, undefined, 'products')) to list that folder instead
   const { imageListResponse } = await client.images.listImages(50);
 
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
       {imageListResponse?.images
-        ?.filter((image) => image.cdnUrl) // skip items without a CDN URL
+        // Private images need a signed URL, so show public ones only
+        .filter((image) => image.visibility === 'public' && image.cdnUrl)
         .map((image) => (
           <div key={image.id} className="aspect-square relative">
             <Image

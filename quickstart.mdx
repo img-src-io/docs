@@ -170,14 +170,14 @@ fmt.Println(res.UploadResponse.URL)
 
 ```rust Rust
 use img_src::apis::{configuration::Configuration, images_api};
-use std::path::PathBuf;
+use std::path::Path;
 
 let mut config = Configuration::new();
 config.bearer_access_token = Some("imgsrc_YOUR_API_KEY".to_string());
 
 let res = images_api::upload_image(
     &config,
-    Some(PathBuf::from("photo.jpg")),
+    Path::new("photo.jpg"),
     Some("photos"),
     None,
 ).await?;
@@ -188,7 +188,9 @@ println!("{}", res.url);
 
 </CodeGroup>
 
-`target_path` specifies the destination folder. The API appends the file name, so this example stores the image at `photos/photo.jpg`. The response uses `https://img-src.io/i` as the CDN base URL. The `url` field contains the path relative to that base. The `available_formats` field contains the full CDN URL for each output format.
+`target_path` specifies the destination folder. The API appends the file name, so this example stores the image at `photos/photo.jpg`. If you upload the same content again, or a file whose name already exists in the folder, the API returns `409` with the code `DUPLICATE_IMAGE` or `PATH_CONFLICT`, and the response's `existing_image` field describes the image that is already stored. Each SDK reports this as an error.
+
+The response uses `https://img-src.io/i` as the CDN base URL. The `url` field contains the path relative to that base. The `available_formats` field contains the full CDN URL for each output format.
 
 ```json
 {

@@ -11,7 +11,7 @@ These examples use the `img_src` crate with `tokio`. The upload handlers and pro
 
 ```toml
 [dependencies]
-img_src = "0.3"
+img_src = "0.4"
 tokio = { version = "1", features = ["full"] }
 tempfile = "3"
 ```
@@ -22,7 +22,7 @@ Use the SDK for type-safe API access:
 
 ```rust
 use img_src::apis::{configuration::Configuration, images_api};
-use std::path::PathBuf;
+use std::path::Path;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Upload an image
     let res = images_api::upload_image(
         &config,
-        Some(PathBuf::from("photo.jpg")),
+        Path::new("photo.jpg"),
         Some("photos"), // target folder; stored as photos/photo.jpg
         None,
     ).await?;
@@ -162,7 +162,7 @@ async fn upload(
 
         return match images_api::upload_image(
             &state.config,
-            Some(temp_path),
+            &temp_path,
             Some("uploads"), // folder; the file name is appended
             None,
         ).await {
@@ -269,7 +269,7 @@ async fn upload(
 
     match images_api::upload_image(
         &state.config,
-        Some(temp_path),
+        &temp_path,
         Some("uploads"), // folder; the file name is appended
         None,
     ).await {
@@ -335,7 +335,7 @@ async fn upload_images(
             tokio::spawn(async move {
                 match images_api::upload_image(
                     &config,
-                    Some(path),
+                    &path,
                     Some("batch"), // folder; the file name is appended
                     None,
                 ).await {
@@ -410,7 +410,7 @@ async fn process_and_upload(
     // Upload to img-src; stored as {folder}/{filename}
     let res = images_api::upload_image(
         config,
-        Some(temp_path),
+        &temp_path,
         Some(folder),
         None,
     ).await?;
@@ -459,7 +459,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         match images_api::upload_image(
             &config,
-            Some(file),
+            &file,
             Some(&cli.prefix), // folder; the file name is appended
             None,
         ).await {
@@ -481,7 +481,12 @@ async fn handle_errors(config: &img_src::apis::configuration::Configuration) {
     match images_api::get_image(config, "nonexistent").await {
         Ok(res) => println!("Found: {:?}", res.metadata),
         Err(Error::ResponseError(resp)) => {
+            // resp.entity holds the body parsed as GetImageError::Status404(..) etc.
             println!("HTTP {}: {}", resp.status, resp.content);
+        }
+        Err(Error::InvalidPathSegment(segment)) => {
+            // Empty, "." or ".." in an ID or path; nothing was sent
+            println!("Invalid path segment: {:?}", segment);
         }
         Err(Error::Reqwest(e)) => {
             println!("Network error: {}", e);
