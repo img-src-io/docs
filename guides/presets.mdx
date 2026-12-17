@@ -33,6 +33,7 @@ A preset's `params` object accepts the same parameters as a transformation URL. 
 | `trim` | boolean | Remove a uniform border | `true`, `false` |
 | `pad` | integer | Border width in pixels on each side | 0-1000 |
 | `bg` | string | Background color for `pad` and `ar` | 6-digit hex without `#`, e.g. `"ffffff"` |
+| `dpr` | integer | Device pixel ratio. Multiplies `w` and `h`, up to 8192. Has no effect without `w` or `h`. | `1`, `2`, `3` |
 
 **Fit mode values:**
 
@@ -74,7 +75,7 @@ Omit a parameter to keep its default behavior. Parameters have no "off" value. F
 </Note>
 
 <Tip>
-  For Retina displays, set `w` and `h` to the final pixel size. For example, use `w: 400` for a 200px slot at 2x. Setting `dpr` in a preset has no effect on the output size.
+  For Retina displays, set `w` and `h` to the slot size and add `dpr`. For example, `{"w": 200, "dpr": 2}` returns a 400px-wide image for a 200px slot at 2x.
 </Tip>
 
 ### Example: Many Parameters
@@ -330,6 +331,8 @@ You can override specific parameters:
 <!-- Use hero preset but different size -->
 <img src="https://img-src.io/i/john/photo.jpg?p:hero&w=1280&h=720" />
 ```
+
+`dpr` in the URL replaces the preset's `dpr` and multiplies the final `w` and `h`, whether they come from the preset or the URL. For example, `?p:thumbnail&dpr=2` returns a thumbnail twice as large as `?p:thumbnail`.
 
 ## Listing Presets
 
