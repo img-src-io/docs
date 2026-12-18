@@ -103,11 +103,13 @@
       }
     ]
   },
-  "openapi": "api-reference/openapi.json",
   "api": {
-    "baseUrl": "https://api.img-src.io",
-    "auth": {
-      "method": "bearer"
+    "openapi": "api-reference/openapi.json",
+    "mdx": {
+      "server": "https://api.img-src.io",
+      "auth": {
+        "method": "bearer"
+      }
     }
   },
   "footer": {
