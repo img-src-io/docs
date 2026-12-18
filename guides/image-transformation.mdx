@@ -30,12 +30,12 @@ Both domains accept the same parameters. The path must end in an image file exte
 | `w` | Width in pixels (alias: `width`) | 1-8192 | `?w=800` |
 | `h` | Height in pixels (alias: `height`) | 1-8192 | `?h=600` |
 | `fit` | Fit mode | `contain` (default), `cover`, `fill`, `scale-down` | `?fit=cover` |
-| `ar` | Aspect ratio | `W:H` integers, e.g. `1:1`, `16:9` | `?ar=16:9` |
-| `gravity` | Crop anchor for `ar` | `center`, `north`, `south`, `east`, `west`, `ne`, `nw`, `se`, `sw` | `?gravity=north` |
-| `dpr` | Device pixel ratio | `1`, `2`, `3` | `?dpr=2` |
+| `ar` | Aspect ratio (alias: `aspect`) | `W:H` integers, e.g. `1:1`, `16:9` | `?ar=16:9` |
+| `gravity` | Crop anchor for `ar` (aliases: `crop`, `position`, `g`, `pos`) | `center`, `north`, `south`, `east`, `west`, `ne`, `nw`, `se`, `sw` | `?gravity=north` |
+| `dpr` | Device pixel ratio | 1-3, in steps of 0.25 | `?dpr=2` |
 | `trim` | Remove a uniform border | `true` | `?trim=true` |
 | `pad` | Add a border in pixels | 0-1000 | `?pad=20` |
-| `bg` | Background color for `pad` and `ar` | 6-digit hex, no `#` | `?bg=ffffff` |
+| `bg` | Background color for `pad` and `ar` (alias: `background`) | 6-digit hex; write a `#` as `%23` | `?bg=ffffff` |
 
 #### Quality & Format
 
@@ -67,12 +67,26 @@ Both domains accept the same parameters. The path must end in an image file exte
 
 ### Invalid Values
 
-The CDN ignores unknown parameters and out-of-range values without returning an error. For example, if you use `w=9000` or `blur=50`, the CDN still applies the other parameters in the URL. If a parameter has no effect, check its range above.
+The CDN returns `400 Bad Request` when a parameter in the tables above, or one of its aliases, has a value it cannot use. The message gives the allowed values and a corrected example:
 
-The CDN returns `400 Bad Request` in the following cases.
+```json
+{
+  "error": {
+    "code": "BAD_REQUEST",
+    "message": "blur must be 0.3-10 (sigma). Try blur=10.",
+    "status": 400
+  }
+}
+```
 
-- `pad` greater than 1000
-- `ar` with either side set to zero or a ratio more extreme than 1000:1
+For example, `w=9000`, `blur=50`, `rotate=45`, `flip=x` and `bg=white` all return `400`. So does `gravity` without `ar` or with `w` or `h`, because it would have no effect there (see [Gravity](#gravity)). `crop=attention` and `crop=entropy` also return `400`: the CDN has no smart crop, so choose a `gravity` position instead.
+
+When a parameter has an alias and the URL sets both, the canonical name wins. An alias URL and its canonical URL share one cache entry.
+
+The CDN ignores parameter names it does not know, so cache-busting parameters such as `v=2` or `utm_source=newsletter` keep working.
+
+The CDN also returns `400 Bad Request` in the following cases.
+
 - Source images larger than 100 megapixels
 - [Signed URLs](/api-reference/images/signed-url) with an unknown parameter or with `w` or `h` above 4096
 
@@ -204,7 +218,9 @@ Set `ar` to two integers in the form `W:H` to specify the output aspect ratio. T
 
 ### Gravity
 
-`gravity` determines which part of the image to keep when `ar` crops it. It applies only when you use `ar` without either `w` or `h`. If you set `w`, `h`, and `fit=cover`, the crop is always centered.
+`gravity` determines which part of the image to keep when `ar` crops it. It applies only when you use `ar` without either `w` or `h`. Anywhere else the CDN returns `400`. If you set `w`, `h`, and `fit=cover`, the crop is always centered.
+
+The CDN also accepts `top`, `bottom`, `left` and `right` for the edges, and names such as `top-left` or `top_left` for the corners.
 
 | Value | Position |
 |-------|----------|
@@ -221,7 +237,9 @@ To serve higher-resolution images on Retina displays, use `dpr`. It multiplies `
 <img src="https://img-src.io/i/john/photo.jpg?w=400&dpr=2" />
 ```
 
-You can use `1`, `2`, or `3`. The CDN rounds fractional values down, so `1.5` has the same effect as `1`.
+You can use any number from 1 to 3. The CDN rounds it to the nearest 0.25, so `window.devicePixelRatio` values such as `1.5` or `2.625` work as they are, and `dpr=1.5` and `dpr=1.50` return the same image. Values below 1 count as 1 and values above 3 count as 3. A value that is not a number, such as `dpr=retina`, returns `400`.
+
+The CDN multiplies before it caches, so `?w=400&dpr=2` and `?w=800` return the same cached image.
 
 ### Grayscale
 
