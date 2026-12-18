@@ -69,8 +69,9 @@ const client = new Imgsrc({
   // Optional
   serverURL: "https://api.img-src.io", // Default
   timeoutMs: 30000, // Timeout per attempt in ms
-  // Retries are off by default. With this config the SDK retries 429, 500,
-  // 502, 503 and 504, waiting for Retry-After when the API sends it.
+  // Retries are off by default. With this config the SDK retries 500, 502,
+  // 503 and 504, and a 429 that carries Retry-After, waiting as long as it
+  // says. POST calls are retried only on that 429 or a connection never made.
   retryConfig: {
     strategy: "backoff",
     backoff: {
@@ -340,7 +341,7 @@ try {
 `ErrorResponse` carries extra fields for some errors:
 
 - `error.error.details`: for `VALIDATION_ERROR`, the failed fields as `{ path, message, code }`.
-- `error.error.retryAfter`: for `RATE_LIMIT_EXCEEDED` (429), a Unix timestamp in seconds.
+- `error.error.retryAfter`: for `RATE_LIMIT_EXCEEDED` and `RATE_LIMITED` (429), a Unix timestamp in seconds.
 - `error.existingImage`: for a 409 from upload (`DUPLICATE_IMAGE` or `PATH_CONFLICT`), the image that is already there, when the API includes it.
 
 ```typescript

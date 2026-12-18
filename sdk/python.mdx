@@ -64,7 +64,7 @@ client = Imgsrc(
 )
 ```
 
-Requests are not retried unless you pass a `RetryConfig`. With one, the SDK retries 429, 500, 502, 503 and 504 responses with exponential backoff and honours `Retry-After`. Intervals are in milliseconds, and `max_elapsed_time` bounds the total wait of one call. Every method also accepts `retries`, `server_url`, `timeout_ms` and `http_headers` to override the client settings for that call.
+Requests are not retried unless you pass a `RetryConfig`. With one, the SDK retries 500, 502, 503 and 504 responses and 429 responses that carry `Retry-After`, with exponential backoff, waiting as long as `Retry-After` says. A 429 without `Retry-After`, such as the monthly upload limit, is raised at once, and so is one whose `Retry-After` is longer than the time left in `max_elapsed_time`. POST calls (`upload_image`, `create_preset`, `create_signed_url`) are retried only on a 429 with `Retry-After` and, with `retry_connection_errors`, on a connection that was never made, because the API may already have stored the result before a 5xx or a timeout. Intervals are in milliseconds, and `max_elapsed_time` bounds the total wait of one call. Every method also accepts `retries`, `server_url`, `timeout_ms` and `http_headers` to override the client settings for that call.
 
 Without `timeout_ms`, the HTTP clients the SDK creates have no timeout. The SDK closes them when you leave a `with Imgsrc(...) as client:` block (`async with` for async code). In a long-running program, create one client and reuse it.
 
@@ -287,7 +287,7 @@ except httpx.HTTPError as e:
 Some error bodies carry extra fields:
 
 - `VALIDATION_ERROR` (400): `e.data.error.details` lists each invalid field.
-- `RATE_LIMIT_EXCEEDED` (429): `e.data.error.retry_after` is the Unix time when the limit resets.
+- `RATE_LIMIT_EXCEEDED` and `RATE_LIMITED` (429): `e.data.error.retry_after` is the Unix time when the limit resets.
 - `DUPLICATE_IMAGE` (409, upload only): `e.data.existing_image` is the image already stored with the same content.
 
 ```python

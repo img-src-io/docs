@@ -128,7 +128,7 @@ for image in &res.images {
 // With pagination
 let res = images_api::list_images(&config, Some(20), Some(40), None).await?;
 
-// Filter by path prefix
+// List one folder
 let res = images_api::list_images(&config, Some(50), None, Some("photos/")).await?;
 ```
 
@@ -320,7 +320,7 @@ match images_api::get_image(&config, "nonexistent").await {
 }
 ```
 
-`ErrorResponse.error` is an `ErrorDetail` with `code`, `message`, `status` and the optional `path`, `retry_after` (429 `RATE_LIMIT_EXCEEDED` only) and `details` (per-field issues on a 400 `VALIDATION_ERROR`, as `serde_json::Value`).
+`ErrorResponse.error` is an `ErrorDetail` with `code`, `message`, `status` and the optional `path`, `retry_after` (429 `RATE_LIMIT_EXCEEDED` and `RATE_LIMITED` only) and `details` (per-field issues on a 400 `VALIDATION_ERROR`, as `serde_json::Value`).
 
 A 409 from `upload_image` uses `DuplicateImageResponse`, which adds `existing_image` (an `UploadResponse`) when the server finds the image that already exists:
 
