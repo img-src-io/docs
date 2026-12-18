@@ -29,8 +29,8 @@ Every push to `main` deploys to docs.img-src.io. No CI runs on pull requests: th
 
 ### Configuration
 
-- **`docs.json`** — Mintlify configuration: navigation structure, theme colors, OpenAPI spec path, API base URL, auth method (bearer), navbar, footer
-- **`api-reference/openapi.json`** — OpenAPI 3.1.0 spec that the API reference pages render. Do not edit it by hand. It is generated from the main repository's `api/openapi.json` by `cd api && pnpm export:openapi:public`, which drops internal, admin and webhook routes (this repository is public), rewrites `:id` path segments to `{id}` and keeps only the production server. Every page's `api: METHOD /path` frontmatter must match a path in it exactly.
+- **`docs.json`** — Mintlify configuration: navigation structure, theme colors, navbar, footer, and under `api` the spec (`api.openapi`), base URL (`api.mdx.server`) and auth (`api.mdx.auth`). The old top-level `openapi` key made `mint validate` parse `docs.json` itself as a spec and fail.
+- **`api-reference/openapi.json`** — OpenAPI 3.1.0 spec behind the API playground. The API reference pages are hand-written: `api:` frontmatter gives a page its playground but renders no parameters or schemas from the spec (only `openapi:` frontmatter would), so a spec change also needs the page text changed. Do not edit it by hand. It is generated from the main repository's `api/openapi.json` by `cd api && pnpm export:openapi:public`, which drops internal, admin and webhook routes (this repository is public), rewrites `:id` path segments to `{id}` and keeps only the production server. Every page's `api: METHOD /path` frontmatter must match a path in it exactly.
 
 ### Content Structure
 
@@ -63,6 +63,8 @@ title: "Page Title"
 description: "Brief description for SEO"
 ---
 ```
+
+Mintlify renders `title` as the page's H1, so the body must not start with its own `# Heading`; `mint validate` warns about the duplicate. Start the body with text or `##`.
 
 API reference pages additionally include:
 ```mdx
