@@ -86,7 +86,7 @@ s := sdkgo.New(
 )
 ```
 
-The retry values above are the SDK's defaults, and the times in `BackoffStrategy` are milliseconds. By default the SDK retries failed connections, 5xx responses and 429 responses that carry a `Retry-After` header (the per-minute rate limit), waiting as long as that header says. A 429 without `Retry-After`, such as the monthly upload limit, is returned at once. A custom `retry.Config` replaces the default completely: without `RetryConnectionErrors: true`, connection failures are not retried.
+The retry values above are the SDK's defaults, and the times in `BackoffStrategy` are milliseconds. By default the SDK retries failed connections, 5xx responses and 429 responses that carry a `Retry-After` header (the per-minute rate limit), waiting as long as that header says. A 429 without `Retry-After`, such as the monthly upload limit, is returned at once. A `Retry-After` longer than the time left in `MaxElapsedTime` also returns the 429 at once. POST calls (`Upload`, `CreatePreset`, `CreateSignedURL`) are retried only when the connection failed before the request was sent and on a 429 with `Retry-After`, never on a 5xx, because the API may already have stored the result. A custom `retry.Config` replaces the default completely: without `RetryConnectionErrors: true`, connection failures are not retried.
 
 `sdkgo.WithTimeout` bounds each call, retries included. Without it, only the default HTTP client's 60-second timeout per attempt applies; `sdkgo.WithClient` replaces that client. To override settings for a single call, pass options from the `operations` package as the last argument:
 

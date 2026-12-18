@@ -175,25 +175,58 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Error code (e.g., NOT_FOUND, UNAUTHORIZED, VALIDATION_ERROR)",
-            "example": "NOT_FOUND"
+            "example": "NOT_FOUND",
+            "description": "Error code (e.g., NOT_FOUND, UNAUTHORIZED, VALIDATION_ERROR)"
           },
           "message": {
             "type": "string",
-            "description": "Human-readable error message",
-            "example": "The requested resource was not found"
+            "example": "The requested resource was not found",
+            "description": "Human-readable error message"
           },
           "status": {
             "type": "integer",
             "minimum": 400,
             "maximum": 599,
-            "description": "HTTP status code",
-            "example": 404
+            "example": 404,
+            "description": "HTTP status code"
           },
           "path": {
             "type": "string",
-            "description": "Request path (optional)",
-            "example": "/api/v1/images/nonexistent"
+            "example": "/api/v1/images/nonexistent",
+            "description": "Request path (optional)"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "example": "expires_in_seconds",
+                  "description": "Dot-separated location of the invalid field in the request"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "What is wrong with the field"
+                },
+                "code": {
+                  "type": "string",
+                  "example": "too_small",
+                  "description": "Zod issue code"
+                }
+              },
+              "required": [
+                "path",
+                "message",
+                "code"
+              ]
+            },
+            "description": "Only on 400 VALIDATION_ERROR: one entry per invalid field in the path, query or body"
+          },
+          "retry_after": {
+            "type": "integer",
+            "example": 1704067260,
+            "description": "Only on a 429 that clears within a minute (RATE_LIMIT_EXCEEDED, RATE_LIMITED): Unix timestamp (seconds) when the window resets. The Retry-After header carries the same moment as seconds from now. A 429 without it (LIMIT_EXCEEDED) lasts until the billing period ends."
           }
         },
         "required": [
@@ -1011,6 +1044,104 @@
           "uploaded_at",
           "visibility",
           "_links"
+        ]
+      },
+      "DuplicateImageResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "DUPLICATE_IMAGE",
+                  "PATH_CONFLICT"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "status"
+            ]
+          },
+          "existing_image": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "is_new": {
+                "type": "boolean",
+                "enum": [
+                  false
+                ]
+              },
+              "size": {
+                "type": "integer"
+              },
+              "format": {
+                "type": "string"
+              },
+              "available_formats": {
+                "$ref": "#/components/schemas/AvailableFormats"
+              },
+              "uploaded_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "private"
+                ],
+                "example": "public",
+                "description": "Image visibility: 'public' (accessible via CDN) or 'private' (requires signed URL)"
+              },
+              "_links": {
+                "$ref": "#/components/schemas/HateoasLinks"
+              }
+            },
+            "required": [
+              "id",
+              "hash",
+              "url",
+              "paths",
+              "is_new",
+              "size",
+              "format",
+              "available_formats",
+              "uploaded_at",
+              "visibility",
+              "_links"
+            ]
+          }
+        },
+        "required": [
+          "error"
         ]
       },
       "ActiveSignedUrl": {
@@ -3170,7 +3301,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/DuplicateImageResponse"
                 }
               }
             }
@@ -3186,7 +3317,19 @@
             }
           },
           "429": {
-            "description": "Upload limit exceeded",
+            "description": "LIMIT_EXCEEDED: the plan's upload limit is reached, or RATE_LIMIT_EXCEEDED (with Retry-After and retry_after): the per-minute request limit is reached",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "example": 42,
+                  "description": "Seconds until the rate limit window resets. Sent with RATE_LIMIT_EXCEEDED and RATE_LIMITED, not with LIMIT_EXCEEDED, which lasts until the billing period ends."
+                },
+                "required": false,
+                "description": "Seconds until the rate limit window resets. Sent with RATE_LIMIT_EXCEEDED and RATE_LIMITED, not with LIMIT_EXCEEDED, which lasts until the billing period ends."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3243,9 +3386,12 @@
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "example": "photos",
+              "description": "Folder to list (\"photos\" and \"photos/\" are the same folder). Returns the images directly in it; its subfolders come back in folders. Omit to list the root."
             },
             "required": false,
+            "description": "Folder to list (\"photos\" and \"photos/\" are the same folder). Returns the images directly in it; its subfolders come back in folders. Omit to list the root.",
             "name": "path",
             "in": "query"
           }
@@ -3572,7 +3718,19 @@
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED: more than 30 signed URLs in a minute, or RATE_LIMIT_EXCEEDED: the per-minute request limit is reached. Both carry Retry-After and retry_after",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "example": 42,
+                  "description": "Seconds until the rate limit window resets. Sent with RATE_LIMIT_EXCEEDED and RATE_LIMITED, not with LIMIT_EXCEEDED, which lasts until the billing period ends."
+                },
+                "required": false,
+                "description": "Seconds until the rate limit window resets. Sent with RATE_LIMIT_EXCEEDED and RATE_LIMITED, not with LIMIT_EXCEEDED, which lasts until the billing period ends."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
