@@ -40,7 +40,7 @@ All content pages are `.mdx` (Markdown + JSX).
 |-----------|---------|
 | Root (`*.mdx`) | Landing pages: `introduction.mdx`, `quickstart.mdx` |
 | `api-reference/` | API endpoint docs organized by resource (`images/`, `settings/`, `presets/`, `usage/`) |
-| `guides/` | How-to guides: authentication, image-transformation, presets |
+| `guides/` | How-to guides: authentication, image-transformation, presets, mcp |
 | `sdk/` | SDK docs per language: TypeScript, Python, Go, Rust |
 | `examples/` | Framework integration examples: React, Next.js, HTML, Go, Rust |
 
